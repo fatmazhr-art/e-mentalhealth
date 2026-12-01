@@ -20,6 +20,10 @@
         <span class="material-icons-round">groups</span>
         <span>Forum Anonim</span>
     </a>
+    <a href="{{ route('admin.users.index') }}" class="sidebar-nav__item">
+        <span class="material-icons-round">manage_accounts</span>
+        <span>Pengguna</span>
+    </a>
 @endsection
 
 @push('styles')
@@ -128,7 +132,8 @@
                                    id="inputTelepon" 
                                    name="telepon" 
                                    class="profile-form-input" 
-                                   value="{{ old('telepon', $teleponAdmin) }}">
+                                   value="{{ old('telepon', $teleponAdmin) }}"
+                                   placeholder="Contoh: 081234567890">
                         </div>
 
                         <!-- Peran -->

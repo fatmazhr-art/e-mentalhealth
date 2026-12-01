@@ -3,38 +3,29 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Pengguna;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Validation\Rule;
 
 class AdminProfileController extends Controller
 {
+    private const DEFAULT_AVATAR = 'images/admin/default-avatar.svg';
+
     /**
      * Tampilkan halaman Profil Admin.
      */
     public function index()
     {
-        $adminId = Session::get('admin_id');
-        $admin = null;
+        $admin = $this->resolveAdmin();
 
-        if ($adminId) {
-            $admin = DB::table('pengguna')->where('id_user', $adminId)->first();
-        }
-
-        if (!$admin) {
-            $admin = DB::table('pengguna')->where('role', 'admin')->first();
-        }
-
-        // Data admin default sesuai desain target (Theo James)
-        $namaAdmin = $admin->nama ?? Session::get('admin_nama', 'Theo James');
-        if (in_array($namaAdmin, ['admin@gmail.com', 'Admin CURHATIN', '']) || empty($namaAdmin)) {
-            $namaAdmin = 'Theo James';
-        }
-        $emailAdmin  = $admin->email ?? Session::get('admin_email', 'admin@gmail.com');
-        $teleponAdmin = Session::get('admin_telepon', '0812-3456-7890');
-        $peranAdmin  = ucfirst($admin->role ?? 'Admin');
-        $fotoAdmin   = Session::get('admin_foto', asset('images/admin/theo-james.png'));
+        $namaAdmin    = $admin->nama ?? Session::get('admin_nama', 'Admin');
+        $emailAdmin   = $admin->email ?? Session::get('admin_email', '');
+        $teleponAdmin = $admin->no_hp ?? '';
+        $peranAdmin   = ucfirst($admin->role ?? 'Admin');
+        $fotoAdmin    = $this->resolvePhotoUrl($admin?->foto_profil);
 
         return view('admin.profile.index', compact(
             'namaAdmin',
@@ -50,30 +41,39 @@ class AdminProfileController extends Controller
      */
     public function updateProfile(Request $request)
     {
-        $request->validate([
+        $admin = $this->resolveAdmin();
+        if (! $admin) {
+            return redirect()->route('admin.profile')
+                ->withErrors(['profile' => 'Data admin tidak ditemukan.']);
+        }
+
+        $validated = $request->validate([
             'nama'    => 'required|string|max:100',
-            'email'   => 'required|email|max:100',
+            'email'   => [
+                'required',
+                'email',
+                'max:100',
+                Rule::unique('pengguna', 'email')->ignore($admin->id_user, 'id_user'),
+            ],
             'telepon' => 'nullable|string|max:20',
         ], [
             'nama.required'  => 'Nama lengkap wajib diisi.',
+            'nama.max'       => 'Nama lengkap maksimal 100 karakter.',
             'email.required' => 'Email wajib diisi.',
             'email.email'    => 'Format email tidak valid.',
+            'email.max'      => 'Email maksimal 100 karakter.',
+            'email.unique'   => 'Email sudah digunakan oleh pengguna lain.',
+            'telepon.max'    => 'Nomor telepon maksimal 20 karakter.',
         ]);
 
-        $adminId = Session::get('admin_id');
+        $admin->update([
+            'nama'  => $validated['nama'],
+            'email' => $validated['email'],
+            'no_hp' => $validated['telepon'] !== '' ? $validated['telepon'] : null,
+        ]);
 
-        if ($adminId) {
-            DB::table('pengguna')->where('id_user', $adminId)->update([
-                'nama'  => $request->nama,
-                'email' => $request->email,
-            ]);
-        }
-
-        Session::put('admin_nama', $request->nama);
-        Session::put('admin_email', $request->email);
-        if ($request->filled('telepon')) {
-            Session::put('admin_telepon', $request->telepon);
-        }
+        Session::put('admin_nama', $admin->nama);
+        Session::put('admin_email', $admin->email);
 
         return redirect()->route('admin.profile')
             ->with('success', 'Informasi akun admin berhasil diperbarui.');
@@ -85,8 +85,8 @@ class AdminProfileController extends Controller
     public function updatePassword(Request $request)
     {
         $request->validate([
-            'current_password'      => 'required|string',
-            'password'              => 'required|string|min:6|confirmed',
+            'current_password' => 'required|string',
+            'password'         => 'required|string|min:6|confirmed',
         ], [
             'current_password.required' => 'Kata sandi saat ini wajib diisi.',
             'password.required'         => 'Kata sandi baru wajib diisi.',
@@ -94,18 +94,19 @@ class AdminProfileController extends Controller
             'password.confirmed'        => 'Konfirmasi kata sandi baru tidak cocok.',
         ]);
 
-        $adminId = Session::get('admin_id');
-        $admin = $adminId ? DB::table('pengguna')->where('id_user', $adminId)->first() : null;
+        $admin = $this->resolveAdmin();
+        if (! $admin) {
+            return redirect()->route('admin.profile')
+                ->withErrors(['password' => 'Data admin tidak ditemukan.']);
+        }
 
-        if ($admin && !Hash::check($request->current_password, $admin->kata_sandi)) {
+        if (! Hash::check($request->current_password, $admin->kata_sandi)) {
             return back()->withErrors(['current_password' => 'Kata sandi saat ini tidak sesuai.']);
         }
 
-        if ($adminId) {
-            DB::table('pengguna')->where('id_user', $adminId)->update([
-                'kata_sandi' => Hash::make($request->password),
-            ]);
-        }
+        $admin->update([
+            'kata_sandi' => Hash::make($request->password),
+        ]);
 
         return redirect()->route('admin.profile')
             ->with('success', 'Kata sandi admin berhasil diperbarui.');
@@ -118,28 +119,90 @@ class AdminProfileController extends Controller
     {
         $request->validate([
             'foto' => 'required|image|mimes:jpeg,png,jpg|max:2048',
+        ], [
+            'foto.required' => 'File foto profil wajib dipilih.',
+            'foto.image'    => 'File harus berupa gambar.',
+            'foto.mimes'    => 'Format foto harus JPEG, PNG, atau JPG.',
+            'foto.max'      => 'Ukuran foto maksimal 2 MB.',
         ]);
 
-        if ($request->hasFile('foto')) {
-            $file = $request->file('foto');
-            $fileName = 'admin_' . time() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('images/admin'), $fileName);
-
-            Session::put('admin_foto', asset('images/admin/' . $fileName));
+        $admin = $this->resolveAdmin();
+        if (! $admin) {
+            return redirect()->route('admin.profile')
+                ->withErrors(['foto' => 'Data admin tidak ditemukan.']);
         }
+
+        $file = $request->file('foto');
+        $fileName = 'admin_' . $admin->id_user . '_' . time() . '.' . $file->getClientOriginalExtension();
+        $relativePath = 'images/admin/' . $fileName;
+
+        $file->move(public_path('images/admin'), $fileName);
+
+        $this->deleteOldPhotoFile($admin->foto_profil);
+
+        $admin->update(['foto_profil' => $relativePath]);
+        Session::put('admin_foto', $relativePath);
 
         return redirect()->route('admin.profile')
             ->with('success', 'Foto profil admin berhasil diubah.');
     }
 
     /**
-     * Hapus foto profil admin (reset ke default).
+     * Hapus foto profil admin (reset ke avatar default).
      */
     public function deletePhoto()
     {
+        $admin = $this->resolveAdmin();
+
+        if ($admin) {
+            $this->deleteOldPhotoFile($admin->foto_profil);
+            $admin->update(['foto_profil' => null]);
+        }
+
         Session::forget('admin_foto');
 
         return redirect()->route('admin.profile')
-            ->with('success', 'Foto profil berhasil direset ke default.');
+            ->with('success', 'Foto profil berhasil dihapus.');
+    }
+
+    private function resolveAdmin(): ?Pengguna
+    {
+        $adminId = Session::get('admin_id');
+
+        if ($adminId) {
+            return Pengguna::where('id_user', $adminId)
+                ->where('role', 'admin')
+                ->first();
+        }
+
+        return Pengguna::where('role', 'admin')->first();
+    }
+
+    private function resolvePhotoUrl(?string $path): string
+    {
+        if (! $path) {
+            return asset(self::DEFAULT_AVATAR);
+        }
+
+        return str_starts_with($path, 'http://') || str_starts_with($path, 'https://')
+            ? $path
+            : asset(ltrim($path, '/'));
+    }
+
+    private function deleteOldPhotoFile(?string $path): void
+    {
+        if (! $path || str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return;
+        }
+
+        $normalized = ltrim($path, '/');
+        if ($normalized === self::DEFAULT_AVATAR) {
+            return;
+        }
+
+        $fullPath = public_path($normalized);
+        if (File::exists($fullPath) && File::isFile($fullPath)) {
+            File::delete($fullPath);
+        }
     }
 }

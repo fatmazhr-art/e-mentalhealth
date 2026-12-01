@@ -3,15 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Mail\ResetPasswordOtpMail;
+use App\Models\Pengguna;
+use App\Services\OtpService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 class AdminForgotPasswordController extends Controller
 {
+    public function __construct(
+        private readonly OtpService $otpService
+    ) {}
+
     /**
      * Tampilkan formulir permintaan lupa kata sandi (input email).
      */
@@ -32,8 +34,7 @@ class AdminForgotPasswordController extends Controller
             'email.email'    => 'Format email tidak valid.',
         ]);
 
-        $admin = DB::table('pengguna')
-            ->where('email', $request->email)
+        $admin = Pengguna::where('email', $request->email)
             ->where('role', 'admin')
             ->first();
 
@@ -43,31 +44,14 @@ class AdminForgotPasswordController extends Controller
                 ->withErrors(['email' => 'Email admin tidak terdaftar dalam sistem.']);
         }
 
-        // Generate kode OTP 6 digit acak
-        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-
-        // Simpan OTP (hash) dan masa berlaku 15 menit ke database
-        DB::table('pengguna')
-            ->where('id_user', $admin->id_user)
-            ->update([
-                'kode_otp'        => Hash::make($otp),
-                'otp_kedaluwarsa' => now()->addMinutes(15),
-            ]);
+        $otp = $this->otpService->kirim($admin->id_user, $admin->email, $admin->nama);
 
         // Simpan email ke dalam session untuk proses verifikasi
         $request->session()->put('password_reset_email', $admin->email);
         $request->session()->put('password_reset_user_id', $admin->id_user);
 
-        // Kirim email kode OTP
-        try {
-            Mail::to($admin->email)->send(new ResetPasswordOtpMail($otp, $admin->nama));
-        } catch (\Throwable $e) {
-            Log::error('Gagal mengirimkan email OTP reset password: ' . $e->getMessage());
-        }
-
         // Tampilkan pesan konfirmasi (sertakan info OTP pada mode debug/log untuk kemudahan pengujian)
-        $isLocalOrLog = config('app.debug') || config('mail.default') === 'log';
-        $message = $isLocalOrLog
+        $message = $this->otpService->modePengujian()
             ? "Kode OTP telah dikirim ke {$admin->email}. (Mode Pengujian: Kode OTP Anda adalah {$otp})"
             : "Kode verifikasi OTP 6 digit telah dikirim ke {$admin->email}. Silakan cek kotak masuk atau folder spam Anda.";
 
@@ -109,20 +93,23 @@ class AdminForgotPasswordController extends Controller
             'otp.size'     => 'Kode OTP harus berjumlah 6 digit.',
         ]);
 
-        $admin = DB::table('pengguna')
-            ->where('email', $email)
+        $admin = Pengguna::where('email', $email)
             ->where('role', 'admin')
             ->first();
 
-        if (! $admin || ! $admin->kode_otp || ! $admin->otp_kedaluwarsa) {
+        $status = $admin
+            ? $this->otpService->verifikasi($admin->id_user, $request->otp)
+            : 'tidak_ada';
+
+        if ($status === 'tidak_ada') {
             return back()->withErrors(['otp' => 'Tidak ada permintaan reset kata sandi aktif untuk akun ini.']);
         }
 
-        if (now()->greaterThan($admin->otp_kedaluwarsa)) {
+        if ($status === 'kedaluwarsa') {
             return back()->withErrors(['otp' => 'Kode OTP telah kedaluwarsa. Silakan klik kirim ulang kode baru.']);
         }
 
-        if (! Hash::check($request->otp, $admin->kode_otp)) {
+        if ($status === 'salah') {
             return back()->withErrors(['otp' => 'Kode OTP yang Anda masukkan salah.']);
         }
 
@@ -146,8 +133,7 @@ class AdminForgotPasswordController extends Controller
                 ->with('error', 'Sesi telah kedaluwarsa. Silakan masukkan email Anda kembali.');
         }
 
-        $admin = DB::table('pengguna')
-            ->where('email', $email)
+        $admin = Pengguna::where('email', $email)
             ->where('role', 'admin')
             ->first();
 
@@ -156,24 +142,9 @@ class AdminForgotPasswordController extends Controller
                 ->with('error', 'Akun admin tidak ditemukan.');
         }
 
-        // Generate OTP baru
-        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otp = $this->otpService->kirim($admin->id_user, $admin->email, $admin->nama);
 
-        DB::table('pengguna')
-            ->where('id_user', $admin->id_user)
-            ->update([
-                'kode_otp'        => Hash::make($otp),
-                'otp_kedaluwarsa' => now()->addMinutes(15),
-            ]);
-
-        try {
-            Mail::to($admin->email)->send(new ResetPasswordOtpMail($otp, $admin->nama));
-        } catch (\Throwable $e) {
-            Log::error('Gagal mengirimkan email OTP reset password: ' . $e->getMessage());
-        }
-
-        $isLocalOrLog = config('app.debug') || config('mail.default') === 'log';
-        $message = $isLocalOrLog
+        $message = $this->otpService->modePengujian()
             ? "Kode OTP baru telah dikirim. (Mode Pengujian: Kode OTP Anda adalah {$otp})"
             : "Kode OTP baru telah dikirim ke email Anda.";
 
@@ -211,22 +182,23 @@ class AdminForgotPasswordController extends Controller
         }
 
         $request->validate([
-            'kata_sandi'              => 'required|string|min:6|confirmed',
+            'kata_sandi' => 'required|string|min:6|confirmed',
         ], [
-            'kata_sandi.required'     => 'Kata sandi baru wajib diisi.',
-            'kata_sandi.min'          => 'Kata sandi baru minimal 6 karakter.',
-            'kata_sandi.confirmed'    => 'Konfirmasi kata sandi tidak cocok.',
+            'kata_sandi.required'  => 'Kata sandi baru wajib diisi.',
+            'kata_sandi.min'       => 'Kata sandi baru minimal 6 karakter.',
+            'kata_sandi.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ]);
 
-        // Update password dan bersihkan kode OTP
-        DB::table('pengguna')
-            ->where('email', $email)
+        $admin = Pengguna::where('email', $email)
             ->where('role', 'admin')
-            ->update([
-                'kata_sandi'      => Hash::make($request->kata_sandi),
-                'kode_otp'        => null,
-                'otp_kedaluwarsa' => null,
+            ->first();
+
+        if ($admin) {
+            $admin->update([
+                'kata_sandi' => Hash::make($request->kata_sandi),
             ]);
+            $this->otpService->bersihkan($admin->id_user);
+        }
 
         // Bersihkan seluruh data sesi reset password
         $request->session()->forget([
