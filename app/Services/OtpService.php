@@ -72,6 +72,6 @@ class OtpService
      */
     public function modePengujian(): bool
     {
-        return (bool) config('app.debug') || config('mail.default') === 'log';
+        return (bool) config('app.debug') && config('mail.default') === 'log';
     }
 }
