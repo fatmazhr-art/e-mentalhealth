@@ -109,6 +109,10 @@ class AdminForgotPasswordController extends Controller
             return back()->withErrors(['otp' => 'Kode OTP telah kedaluwarsa. Silakan klik kirim ulang kode baru.']);
         }
 
+        if ($status === 'terkunci') {
+            return back()->withErrors(['otp' => 'Terlalu banyak percobaan salah, silakan minta kode OTP baru.']);
+        }
+
         if ($status === 'salah') {
             return back()->withErrors(['otp' => 'Kode OTP yang Anda masukkan salah.']);
         }

@@ -185,6 +185,10 @@ class AuthController extends Controller
             return $this->error('Kode OTP telah kedaluwarsa. Silakan minta kode baru.', null, 422);
         }
 
+        if ($status === 'terkunci') {
+            return $this->error('Terlalu banyak percobaan salah, silakan minta kode OTP baru', null, 429);
+        }
+
         if ($status === 'salah') {
             return $this->error('Kode OTP yang Anda masukkan salah.', null, 422);
         }

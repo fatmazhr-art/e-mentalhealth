@@ -4,12 +4,16 @@ namespace App\Services;
 
 use App\Mail\ResetPasswordOtpMail;
 use App\Models\Pengguna;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class OtpService
 {
+    private const MAX_ATTEMPTS = 5;
+    private const TTL_MINUTES = 15;
+
     /**
      * Buat OTP 6 digit, simpan hash dan masa berlaku 15 menit, lalu kirim email.
      */
@@ -19,8 +23,10 @@ class OtpService
 
         Pengguna::where('id_user', $idUser)->update([
             'kode_otp'        => Hash::make($otp),
-            'otp_kedaluwarsa' => now()->addMinutes(15),
+            'otp_kedaluwarsa' => now()->addMinutes(self::TTL_MINUTES),
         ]);
+
+        Cache::forget($this->attemptsCacheKey($idUser));
 
         try {
             Mail::to($email)->send(new ResetPasswordOtpMail($otp, $nama));
@@ -34,7 +40,7 @@ class OtpService
     /**
      * Verifikasi OTP untuk pengguna tertentu.
      *
-     * @return string ok|tidak_ada|kedaluwarsa|salah
+     * @return string ok|tidak_ada|kedaluwarsa|salah|terkunci
      */
     public function verifikasi(int $idUser, string $otp): string
     {
@@ -49,11 +55,31 @@ class OtpService
             return 'kedaluwarsa';
         }
 
+        $cacheKey = $this->attemptsCacheKey($idUser);
+
         if (! Hash::check($otp, $pengguna->kode_otp)) {
+            $attempts = ((int) Cache::get($cacheKey, 0)) + 1;
+
+            if ($attempts >= self::MAX_ATTEMPTS) {
+                $this->bersihkan($idUser);
+                Cache::forget($cacheKey);
+
+                return 'terkunci';
+            }
+
+            Cache::put($cacheKey, $attempts, now()->addMinutes(self::TTL_MINUTES));
+
             return 'salah';
         }
 
+        Cache::forget($cacheKey);
+
         return 'ok';
+    }
+
+    private function attemptsCacheKey(int $idUser): string
+    {
+        return "otp_attempts:{$idUser}";
     }
 
     /**
