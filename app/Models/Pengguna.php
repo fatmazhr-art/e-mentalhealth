@@ -15,7 +15,7 @@ class Pengguna extends Authenticatable
 
     protected $fillable = [
         'nama', 'nama_anonim', 'role', 'prodi', 'jurusan', 'nim',
-        'sip', 'no_hp', 'foto_profil', 'email', 'kata_sandi', 'password',
+        'sip', 'no_hp', 'foto_profil', 'email', 'kata_sandi',
     ];
 
     protected $hidden = ['kata_sandi', 'kode_otp', 'otp_kedaluwarsa'];
@@ -44,13 +44,5 @@ class Pengguna extends Authenticatable
     public function getAuthPasswordName()
     {
         return 'kata_sandi';
-    }
-
-    /**
-     * Petakan atribut password ke kolom database kata_sandi.
-     */
-    public function setPasswordAttribute(?string $value): void
-    {
-        $this->attributes['kata_sandi'] = $value;
     }
 }
