@@ -15,7 +15,7 @@ class Pengguna extends Authenticatable
 
     protected $fillable = [
         'nama', 'nama_anonim', 'role', 'prodi', 'jurusan', 'nim',
-        'sip', 'no_hp', 'foto_profil', 'email', 'kata_sandi',
+        'sip', 'no_hp', 'foto_profil', 'email', 'kata_sandi', 'password',
     ];
 
     protected $hidden = ['kata_sandi', 'kode_otp', 'otp_kedaluwarsa'];
@@ -23,5 +23,21 @@ class Pengguna extends Authenticatable
     public function getAuthPassword()
     {
         return $this->kata_sandi;
+    }
+
+    /**
+     * Nama kolom password untuk provider autentikasi Laravel.
+     */
+    public function getAuthPasswordName()
+    {
+        return 'kata_sandi';
+    }
+
+    /**
+     * Petakan atribut password ke kolom database kata_sandi.
+     */
+    public function setPasswordAttribute(?string $value): void
+    {
+        $this->attributes['kata_sandi'] = $value;
     }
 }

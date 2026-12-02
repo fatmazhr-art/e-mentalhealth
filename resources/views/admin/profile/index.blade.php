@@ -128,7 +128,8 @@
                                    id="inputTelepon" 
                                    name="telepon" 
                                    class="profile-form-input" 
-                                   value="{{ old('telepon', $teleponAdmin) }}">
+                                   value="{{ old('telepon', $teleponAdmin) }}"
+                                   placeholder="Contoh: 081234567890">
                         </div>
 
                         <!-- Peran -->
