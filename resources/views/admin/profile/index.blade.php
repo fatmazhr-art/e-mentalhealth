@@ -20,6 +20,10 @@
         <span class="material-icons-round">groups</span>
         <span>Forum Anonim</span>
     </a>
+    <a href="{{ route('admin.users.index') }}" class="sidebar-nav__item">
+        <span class="material-icons-round">manage_accounts</span>
+        <span>Pengguna</span>
+    </a>
 @endsection
 
 @push('styles')

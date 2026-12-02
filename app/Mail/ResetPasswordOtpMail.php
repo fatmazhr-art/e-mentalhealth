@@ -18,7 +18,7 @@ class ResetPasswordOtpMail extends Mailable
     /**
      * Create a new message instance.
      */
-    public function __construct(string $otp, string $nama = 'Admin')
+    public function __construct(string $otp, string $nama = 'Pengguna')
     {
         $this->otp  = $otp;
         $this->nama = $nama;
@@ -30,7 +30,7 @@ class ResetPasswordOtpMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Kode OTP Reset Kata Sandi - CURHATIN Admin',
+            subject: 'Kode OTP Reset Kata Sandi - CURHATIN',
         );
     }
 

@@ -24,15 +24,16 @@ class ApiAuthTest extends TestCase
     public function test_user_can_register_with_default_role_and_hidden_sensitive_fields(): void
     {
         $response = $this->postJson('/api/register', [
-            'nama'        => 'Mahasiswa Uji',
-            'email'       => 'mahasiswa@example.com',
-            'password'    => 'rahasia123',
-            'nama_anonim' => 'Langit Pagi',
-            'prodi'       => 'TRPL',
-            'jurusan'     => 'Teknik Informatika',
-            'nim'         => '2026000001',
-            'no_hp'       => '081234567890',
-            'role'        => 'admin', // harus diabaikan, tetap 'user'
+            'nama'                  => 'Mahasiswa Uji',
+            'email'                 => 'mahasiswa@example.com',
+            'password'              => 'rahasia123',
+            'password_confirmation' => 'rahasia123',
+            'nama_anonim'           => 'Langit Pagi',
+            'prodi'                 => 'TRPL',
+            'jurusan'               => 'Teknik Informatika',
+            'nim'                   => '2026000001',
+            'no_hp'                 => '081234567890',
+            'role'                  => 'admin', // harus diabaikan, tetap 'user'
         ]);
 
         $response->assertCreated()
@@ -131,9 +132,53 @@ class ApiAuthTest extends TestCase
         ]);
         $adminToken = $admin->createToken('test')->plainTextToken;
 
+        $this->app['auth']->forgetGuards();
+
         $this->withToken($adminToken)
             ->getJson('/api/_test/admin-only')
             ->assertOk()
             ->assertJson(['ok' => true]);
+    }
+
+    public function test_otp_locks_after_five_wrong_attempts_and_resets_on_new_otp(): void
+    {
+        Pengguna::create([
+            'nama'       => 'User OTP',
+            'role'       => 'user',
+            'email'      => 'otp@example.com',
+            'kata_sandi' => Hash::make('password123'),
+        ]);
+
+        $otpRes = $this->postJson('/api/v1/auth/password/otp', ['email' => 'otp@example.com'])->assertOk();
+        $otpBenar = $otpRes->json('data.otp_pengujian');
+
+        for ($i = 1; $i <= 4; $i++) {
+            $this->postJson('/api/v1/auth/password/verify', [
+                'email' => 'otp@example.com',
+                'otp'   => '000000',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/v1/auth/password/verify', [
+            'email' => 'otp@example.com',
+            'otp'   => '000000',
+        ])->assertStatus(429);
+
+        // OTP lama sudah dihapus meskipun OTP yang benar dikirim
+        $this->postJson('/api/v1/auth/password/verify', [
+            'email' => 'otp@example.com',
+            'otp'   => $otpBenar,
+        ])->assertStatus(422);
+
+        // Kirim OTP baru dan verifikasi dengan benar
+        $otpRes2 = $this->postJson('/api/v1/auth/password/otp', ['email' => 'otp@example.com'])->assertOk();
+        $otpBaru = $otpRes2->json('data.otp_pengujian');
+
+        $this->postJson('/api/v1/auth/password/verify', [
+            'email' => 'otp@example.com',
+            'otp'   => $otpBaru,
+        ])
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['reset_token']]);
     }
 }
