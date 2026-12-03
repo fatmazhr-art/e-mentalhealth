@@ -10,5 +10,12 @@ class Notifikasi extends Model
     protected $primaryKey = 'id_notifikasi';
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = [
+        'id_user', 'id_sesi_konsultasi', 'jenis', 'isi', 'sudah_dibaca', 'waktu_baca',
+    ];
+
+    protected $casts = [
+        'sudah_dibaca' => 'boolean',
+        'waktu_baca'   => 'datetime',
+    ];
 }

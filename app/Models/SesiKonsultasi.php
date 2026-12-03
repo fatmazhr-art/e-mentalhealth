@@ -10,5 +10,20 @@ class SesiKonsultasi extends Model
     protected $primaryKey = 'id_sesi_konsultasi';
     public $timestamps = false;
 
-    protected $guarded = [];
+    protected $fillable = ['id_jadwal', 'id_konselor', 'id_user', 'catatan', 'status'];
+
+    public function jadwal()
+    {
+        return $this->belongsTo(JadwalSesi::class, 'id_jadwal', 'id_jadwal');
+    }
+
+    public function konselor()
+    {
+        return $this->belongsTo(Pengguna::class, 'id_konselor', 'id_user');
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(Pengguna::class, 'id_user', 'id_user');
+    }
 }
