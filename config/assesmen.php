@@ -1,0 +1,36 @@
+<?php
+
+/*
+ */
+return [
+    // DASS-21 adalah versi pendek DASS-42, jadi skor subskala wajib dikali 2.
+    'pengali' => 2,
+
+    // Nomor butir (1..21) tiap subskala. Nama subskala mengikuti README (soal.kategori).
+    'kunci' => [
+        'depresi' => [3, 5, 10, 13, 16, 17, 21],
+        'cemas'   => [2, 4, 7, 9, 15, 19, 20],
+        'stres'   => [1, 6, 8, 11, 12, 14, 18],
+    ],
+
+    // Batas atas (<=) tiap kategori untuk skor akhir (sudah dikali 2):
+    // [normal, ringan, sedang, berat]; selebihnya = sangat berat.
+    'batas' => [
+        'depresi' => [9, 13, 20, 27],
+        'cemas'   => [7, 9, 14, 19],
+        'stres'   => [14, 18, 25, 33],
+    ],
+
+    // Nama kolom skor di tabel hasil_assesmen (perhatikan ejaan skor_stress).
+    'kolom_skor' => [
+        'depresi' => 'skor_depresi',
+        'cemas'   => 'skor_cemas',
+        'stres'   => 'skor_stress',
+    ],
+
+    'label'         => ['Normal', 'Ringan', 'Sedang', 'Berat', 'Sangat berat'], // untuk tampilan
+    'kode_kategori' => ['normal', 'ringan', 'sedang', 'berat', 'sangat_berat'], // untuk database
+
+    // Indeks kategori (0 normal .. 4 sangat berat) mulai dari mana arahan konseling muncul.
+    'ambang_konseling' => 3, // 3 = Berat
+];

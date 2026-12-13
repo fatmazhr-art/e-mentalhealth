@@ -2,57 +2,219 @@
 
 namespace Database\Seeders;
 
-use App\Models\Pengguna;
-use App\Models\Soal;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
+/*
+
+ */
 class SoalSeeder extends Seeder
 {
     public function run(): void
     {
-        $idAdmin = Pengguna::where('role', 'admin')->value('id_user');
+        $idAdmin = DB::table('pengguna')->where('role', 'admin')->orderBy('id_user')->value('id_user');
+        if (!$idAdmin) {
+            throw new RuntimeException('Akun admin belum ada. Jalankan seeder pengguna sebelum SoalSeeder.');
+        }
 
-        // SEMENTARA: ini 9 soal contoh. Soal DASS-21 yang asli (21 butir) dari pihak dosen
-        // belum diterima. Setelah ada, ganti isi $daftar ini menjadi 21 butir (7 per kategori).
-        // Skala jawaban yang disarankan: 0 = tidak pernah ... 3 = sangat sering
-        $daftar = [
-            'stres' => [
-                'Saya merasa sulit untuk bersantai.',
-                'Saya mudah merasa tegang menghadapi tugas atau tenggat waktu.',
-                'Saya mudah marah atau tersinggung belakangan ini.',
-            ],
-            'depresi' => [
-                'Saya merasa sedih atau murung tanpa alasan yang jelas.',
-                'Saya kehilangan minat pada hal yang biasanya saya sukai.',
-                'Saya merasa tidak berharga atau gagal.',
-            ],
-            'cemas' => [
-                'Saya merasa khawatir berlebihan terhadap hal-hal kecil.',
-                'Jantung saya berdebar atau tangan berkeringat tanpa sebab fisik.',
-                'Saya takut akan sesuatu yang buruk akan terjadi.',
-            ],
+        // Pada migrate:fresh tabel masih kosong, jadi baris ini tidak melakukan apa-apa.
+        // Berguna jika db:seed dijalankan ulang di database yang masih berisi 9 soal sementara
+        // (urutan 0). Catatan: menghapus soal ikut menghapus detail_jawaban yang merujuknya.
+        DB::table('soal')->where('urutan', 0)->delete();
+
+        $this->soalDass($idAdmin);
+        $this->soalPenyebabSkala($idAdmin);
+        $this->soalPenyebabPilihanGanda($idAdmin);
+    }
+
+    private function soalDass(int $idAdmin): void
+    {
+        // urutan => teks (contoh terjemahan; subskala diambil dari config agar selalu konsisten)
+        $teks = [
+            1  => 'Saya merasa sulit untuk beristirahat',
+            2  => 'Saya merasa bibir saya sering kering',
+            3  => 'Saya sama sekali tidak dapat merasakan perasaan positif',
+            4  => 'Saya mengalami kesulitan bernapas (misalnya terengah-engah tanpa aktivitas fisik)',
+            5  => 'Saya merasa sulit untuk meningkatkan inisiatif dalam melakukan sesuatu',
+            6  => 'Saya cenderung bereaksi berlebihan terhadap suatu situasi',
+            7  => 'Saya merasa gemetar (misalnya pada tangan)',
+            8  => 'Saya merasa telah menghabiskan banyak energi untuk merasa cemas',
+            9  => 'Saya khawatir dengan situasi di mana saya mungkin panik dan mempermalukan diri sendiri',
+            10 => 'Saya merasa tidak ada hal yang dapat diharapkan di masa depan',
+            11 => 'Saya merasa gelisah',
+            12 => 'Saya merasa sulit untuk bersantai',
+            13 => 'Saya merasa sedih dan tertekan',
+            14 => 'Saya tidak dapat memaklumi hal apa pun yang menghalangi saya menyelesaikan hal yang sedang saya lakukan',
+            15 => 'Saya merasa hampir panik',
+            16 => 'Saya tidak bisa antusias terhadap apa pun',
+            17 => 'Saya merasa diri saya tidak berharga sebagai manusia',
+            18 => 'Saya merasa bahwa saya mudah tersinggung',
+            19 => 'Saya menyadari kerja jantung saya (detak lebih cepat atau melemah) padahal tidak melakukan aktivitas fisik',
+            20 => 'Saya merasa takut tanpa alasan yang jelas',
+            21 => 'Saya merasa bahwa hidup tidak berarti',
         ];
 
-        foreach ($daftar as $kategori => $pertanyaan) {
-            foreach ($pertanyaan as $teks) {
-                Soal::create([
-                    'id_user'    => $idAdmin,
-                    'jenis'      => 'dass',
-                    'pertanyaan' => $teks,
-                    'kategori'   => $kategori,
-                    'bobot'      => 1,
-                ]);
+        $subskala = [];
+        foreach (config('assesmen.kunci') as $sub => $butir) {
+            foreach ($butir as $no) {
+                $subskala[$no] = $sub;
             }
         }
 
-        // Soal penyebab: tidak punya kategori stres/depresi/cemas.
-        // Pilihan jawabannya: tugas_akhir, magang, keluarga, pertemanan, lainnya.
-        Soal::create([
-            'id_user'    => $idAdmin,
-            'jenis'      => 'penyebab',
-            'pertanyaan' => 'Hal apa yang paling memengaruhi perasaanmu belakangan ini?',
-            'kategori'   => null,
-            'bobot'      => 1,
-        ]);
+        foreach ($teks as $no => $pertanyaan) {
+            DB::table('soal')->updateOrInsert(
+                ['jenis' => 'dass', 'urutan' => $no],
+                [
+                    'id_user'    => $idAdmin,
+                    'pertanyaan' => $pertanyaan,
+                    'kategori'   => $subskala[$no],
+                    'bobot'      => 1, // rumus DASS-21 tidak memakai bobot
+                    'aktif'      => true,
+                ]
+            );
+        }
+    }
+
+    private function soalPenyebabSkala(int $idAdmin): void
+    {
+        // [kategori penyebab, teks]; urutan 1..12 dalam jenis penyebab
+        $soal = [
+            ['tugas_akhir', 'Menentukan topik dan judul tugas akhir'],
+            ['tugas_akhir', 'Progres pengerjaan tugas akhir yang terasa lambat'],
+            ['tugas_akhir', 'Komunikasi dan bimbingan dengan dosen pembimbing'],
+            ['tugas_akhir', 'Tenggat waktu dan jadwal sidang'],
+            ['magang', 'Beban tugas dan jam kerja magang'],
+            ['magang', 'Menyesuaikan diri dengan lingkungan dan rekan kerja magang'],
+            ['magang', 'Merasa belum cukup mampu menghadapi pekerjaan magang'],
+            ['magang', 'Tuntutan atau penilaian dari pembimbing lapangan'],
+            ['lainnya', 'Biaya kuliah, magang, dan kebutuhan sehari-hari'],
+            ['lainnya', 'Tuntutan atau masalah dengan keluarga, teman, atau pasangan'],
+            ['lainnya', 'Kondisi kesehatan atau kurang istirahat'],
+            ['lainnya', 'Kekhawatiran tentang pekerjaan dan masa depan setelah lulus'],
+        ];
+
+        foreach ($soal as $i => [$kategoriPenyebab, $pertanyaan]) {
+            DB::table('soal')->updateOrInsert(
+                ['jenis' => 'penyebab', 'urutan' => $i + 1],
+                [
+                    'id_user'           => $idAdmin,
+                    'pertanyaan'        => $pertanyaan,
+                    'kategori'          => null, // soal penyebab tidak punya subskala DASS
+                    'bobot'             => 1,
+                    'aktif'             => true,
+                    'tipe_jawaban'      => 'skala',
+                    'kategori_penyebab' => $kategoriPenyebab,
+                    'label_skala_min'   => 'Tidak sama sekali',
+                    'label_skala_maks'  => 'Sangat besar',
+                    'opsi'              => null,
+                    'batas_karakter'    => null,
+                    'wajib_isi'         => false,
+                    // default: tampil untuk ketiga subskala (belum ada dasar untuk membedakan)
+                    'tampil_untuk'      => $this->json(['depresi', 'cemas', 'stres']),
+                ]
+            );
+        }
+    }
+
+    private function soalPenyebabPilihanGanda(int $idAdmin): void
+    {
+        $soal = [
+            [
+                'Dari semua hal tadi, mana yang paling membebani kamu saat ini?',
+                [
+                    ['kode' => 'tugas_akhir', 'label' => 'Tugas Akhir'],
+                    ['kode' => 'magang', 'label' => 'Magang'],
+                    [
+                        'kode' => 'lainnya', 'label' => 'Lainnya', 'isian' => true,
+                        'sub_kategori' => [
+                            ['kode' => 'keluarga', 'label' => 'Keluarga'],
+                            ['kode' => 'keuangan', 'label' => 'Keuangan'],
+                            ['kode' => 'hubungan', 'label' => 'Hubungan'],
+                            ['kode' => 'kesehatan', 'label' => 'Kesehatan'],
+                            ['kode' => 'akademik', 'label' => 'Akademik'],
+                            ['kode' => 'masa_depan_karier', 'label' => 'Masa depan dan karier'],
+                        ],
+                    ],
+                ],
+                200, // batas karakter isian singkat
+            ],
+            ['Saat ini kamu sedang berada di tahap apa?', $this->opsi([
+                'hanya_tugas_akhir' => 'Hanya mengerjakan tugas akhir',
+                'hanya_magang'      => 'Hanya menjalani magang',
+                'keduanya'          => 'Keduanya bersamaan',
+                'salah_satu_selesai' => 'Salah satunya sudah selesai',
+            ]), null],
+            ['Sejak kapan hal ini mulai terasa membebani?', $this->opsi([
+                'kurang_1_minggu'  => 'Kurang dari 1 minggu',
+                'satu_empat_minggu' => '1 sampai 4 minggu',
+                'lebih_1_bulan'    => 'Lebih dari 1 bulan',
+            ]), null],
+            ['Seberapa sering hal ini mengganggu aktivitas sehari-hari?', $this->opsi([
+                'tidak_pernah'  => 'Tidak pernah',
+                'kadang_kadang' => 'Kadang-kadang',
+                'sering'        => 'Sering',
+                'hampir_selalu' => 'Hampir selalu',
+            ]), null],
+            ['Apa yang biasanya kamu lakukan saat merasa terbebani?', $this->opsi([
+                'bercerita'         => 'Bercerita ke orang lain',
+                'istirahat_hobi'    => 'Istirahat atau melakukan hobi',
+                'memendam'          => 'Memendam sendiri',
+                'menunda_menghindari' => 'Menunda atau menghindari',
+                'lainnya'           => 'Lainnya',
+            ]), null],
+            ['Apakah ada orang yang bisa kamu mintai tolong saat kesulitan?', $this->opsi([
+                'ada'       => 'Ada',
+                'sedikit'   => 'Sedikit',
+                'tidak_ada' => 'Tidak ada',
+            ]), null],
+            ['Apakah kamu sudah menceritakan hal ini ke seseorang?', $this->opsi([
+                'belum'           => 'Belum',
+                'teman_keluarga'  => 'Sudah, ke teman atau keluarga',
+                'dosen_konselor'  => 'Sudah, ke dosen atau konselor',
+            ]), null],
+            ['Apakah kamu ingin dihubungkan dengan konselor?', $this->opsi([
+                'ya_secepatnya' => 'Ya, secepatnya',
+                'mungkin_nanti' => 'Mungkin nanti',
+                'tidak_dulu'    => 'Tidak dulu',
+            ]), null],
+        ];
+
+        foreach ($soal as $i => [$pertanyaan, $opsi, $batasKarakter]) {
+            DB::table('soal')->updateOrInsert(
+                ['jenis' => 'penyebab', 'urutan' => 13 + $i], // 13..20, setelah 12 soal skala
+                [
+                    'id_user'           => $idAdmin,
+                    'pertanyaan'        => $pertanyaan,
+                    'kategori'          => null,
+                    'bobot'             => 1,
+                    'aktif'             => true,
+                    'tipe_jawaban'      => 'pilihan_ganda',
+                    'kategori_penyebab' => null,
+                    'label_skala_min'   => null,
+                    'label_skala_maks'  => null,
+                    'opsi'              => $this->json($opsi),
+                    'batas_karakter'    => $batasKarakter,
+                    'wajib_isi'         => false,
+                    'tampil_untuk'      => $this->json(['depresi', 'cemas', 'stres']),
+                ]
+            );
+        }
+    }
+
+    /** ['kode' => 'Label', ...] menjadi [['kode' => ..., 'label' => ...], ...] */
+    private function opsi(array $pasangan): array
+    {
+        $hasil = [];
+        foreach ($pasangan as $kode => $label) {
+            $hasil[] = ['kode' => $kode, 'label' => $label];
+        }
+
+        return $hasil;
+    }
+
+    private function json(array $nilai): string
+    {
+        return json_encode($nilai, JSON_UNESCAPED_UNICODE);
     }
 }
