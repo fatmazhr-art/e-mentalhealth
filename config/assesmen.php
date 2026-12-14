@@ -1,6 +1,7 @@
 <?php
 
 /*
+
  */
 return [
     // DASS-21 adalah versi pendek DASS-42, jadi skor subskala wajib dikali 2.
@@ -33,4 +34,23 @@ return [
 
     // Indeks kategori (0 normal .. 4 sangat berat) mulai dari mana arahan konseling muncul.
     'ambang_konseling' => 3, // 3 = Berat
+
+    // Nama subskala untuk tampilan.
+    'label_subskala' => [
+        'depresi' => 'Depresi',
+        'cemas'   => 'Kecemasan',
+        'stres'   => 'Stres',
+    ],
+
+    // Masa berlaku token pengguna anonim (menit). Dipakai untuk mengisi soal penyebab.
+    'token_menit' => 60,
+
+    // Teks yang dikirim bersama soal ke aplikasi mobile (pilihan jawaban tetap untuk semua soal DASS).
+    'instruksi' => 'Jawablah berdasarkan apa yang kamu alami selama satu minggu terakhir. Tidak ada jawaban benar atau salah.',
+    'pilihan_jawaban' => [
+        ['nilai' => 0, 'label' => 'Tidak Sesuai'],
+        ['nilai' => 1, 'label' => 'Kadang Kadang'],
+        ['nilai' => 2, 'label' => 'Lumayan Sering'],
+        ['nilai' => 3, 'label' => 'Hampir Selalu'],
+    ],
 ];
