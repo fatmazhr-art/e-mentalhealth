@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MoodTracker extends Model
 {
@@ -19,5 +20,15 @@ class MoodTracker extends Model
         return [
             'journal_cipher' => 'encrypted',
         ];
+    }
+
+    public function pengguna(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_user', 'id_user');
+    }
+
+    public function perasaan(): BelongsTo
+    {
+        return $this->belongsTo(Perasaan::class, 'id_perasaan', 'id_perasaan');
     }
 }
