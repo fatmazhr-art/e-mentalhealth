@@ -1,0 +1,253 @@
+.users-page-wrap {
+    padding: 8px 4px 32px;
+}
+
+.users-header {
+    margin-bottom: 24px;
+}
+
+.users-title {
+    margin: 0 0 6px;
+    font-size: 26px;
+    font-weight: 800;
+    color: #3B0A0A;
+    letter-spacing: -0.3px;
+}
+
+.users-desc {
+    margin: 0;
+    font-size: 14px;
+    color: #6B5B53;
+}
+
+.users-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.users-stat-card {
+    background: #FBF7F4;
+    border: 1px solid #EDE3DA;
+    border-radius: 14px;
+    padding: 16px 20px;
+}
+
+.users-stat-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7D6A60;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 6px;
+}
+
+.users-stat-value {
+    font-size: 26px;
+    font-weight: 800;
+    color: #5C1010;
+}
+
+.users-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+}
+
+.users-filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+}
+
+.users-input {
+    padding: 10px 14px;
+    border: 1px solid #DFD3C9;
+    border-radius: 10px;
+    font-size: 13.5px;
+    background: #FFFFFF;
+    color: #2D2420;
+}
+
+.users-input--search {
+    flex: 1 1 260px;
+}
+
+.users-btn {
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+.users-btn--primary {
+    background: #5C1010;
+    color: #FFFFFF;
+}
+
+.users-btn--secondary {
+    background: #EFE7E0;
+    color: #4A3933;
+}
+
+.users-btn--danger {
+    background: #B91C1C;
+    color: #FFFFFF;
+}
+
+.users-btn--sm {
+    padding: 6px 11px;
+    font-size: 12.5px;
+    border-radius: 8px;
+}
+
+.users-table-card {
+    background: #FFFFFF;
+    border: 1px solid #EDE3DA;
+    border-radius: 14px;
+    overflow-x: auto;
+}
+
+.users-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+}
+
+.users-table th,
+.users-table td {
+    padding: 13px 16px;
+    text-align: left;
+    border-bottom: 1px solid #F2EAE4;
+    vertical-align: middle;
+}
+
+.users-table th {
+    background: #FBF7F4;
+    font-weight: 700;
+    color: #5C1010;
+    font-size: 12.5px;
+    text-transform: uppercase;
+}
+
+.users-role-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: capitalize;
+}
+
+.users-role-badge--admin {
+    background: #FDE8E8;
+    color: #7A1A1A;
+}
+
+.users-role-badge--konselor {
+    background: #E0F2FE;
+    color: #075985;
+}
+
+.users-role-badge--user {
+    background: #ECFDF5;
+    color: #065F46;
+}
+
+.users-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.users-pagination {
+    margin-top: 18px;
+}
+
+.users-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(24, 14, 10, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 16px;
+}
+
+.users-modal.is-open {
+    display: flex;
+}
+
+.users-modal__dialog {
+    width: 100%;
+    max-width: 580px;
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 24px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.users-modal__title {
+    margin: 0 0 14px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #3B0A0A;
+}
+
+.users-modal__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.users-modal__field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.users-modal__field label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #5B4A42;
+}
+
+.users-modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.users-warning-box {
+    background: #FEF3C7;
+    border: 1px solid #F59E0B;
+    color: #92400E;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+    .users-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .users-modal__grid {
+        grid-template-columns: 1fr;
+    }
+}

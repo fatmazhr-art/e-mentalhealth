@@ -24,7 +24,7 @@
                         <td style="padding: 36px 32px;">
                             <h2 style="margin: 0 0 12px; font-size: 20px; color: #3B0A0A; font-weight: 700;">Halo, {{ $nama }}</h2>
                             <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #525252;">
-                                Kami menerima permintaan untuk mengatur ulang kata sandi akun Admin CURHATIN Anda. Gunakan kode One-Time Password (OTP) di bawah ini untuk melanjutkan:
+                                Kami menerima permintaan untuk mengatur ulang kata sandi akun CURHATIN Anda. Gunakan kode One-Time Password (OTP) di bawah ini untuk melanjutkan:
                             </p>
 
                             <!-- OTP Box -->

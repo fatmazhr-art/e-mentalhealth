@@ -12,7 +12,15 @@ class RoleMiddleware
     {
         $pengguna = $request->user();
 
-        if (! $pengguna || ! in_array($pengguna->role, $roles)) {
+        if (! $pengguna) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated. Silakan login terlebih dahulu.',
+                'errors'  => null,
+            ], 401);
+        }
+
+        if (! in_array($pengguna->role, $roles, true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Anda tidak memiliki akses ke fitur ini',
