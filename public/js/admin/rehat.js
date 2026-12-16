@@ -20,7 +20,25 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const modal = document.getElementById('modalUnggahMedia');
+    const modalTitle = document.getElementById('modalUnggahTitle');
     const btnTutup = document.getElementById('btnTutupModal');
+    const formRehatModal = document.getElementById('formRehatModal');
+    const inputFormMethod = document.getElementById('inputFormMethod');
+    const inputJenisKonten = document.getElementById('inputJenisKonten');
+    const inputStatusRehat = document.getElementById('inputStatusRehat');
+    const kategoriInputsContainer = document.getElementById('rehatKategoriInputs');
+
+    const btnFormatAudio = document.getElementById('btnFormatAudio');
+    const btnFormatVideo = document.getElementById('btnFormatVideo');
+    const btnFormatArtikel = document.getElementById('btnFormatArtikel');
+    const formSectionAudio = document.getElementById('formSectionAudio');
+    const formSectionVideo = document.getElementById('formSectionVideo');
+    const formSectionArtikel = document.getElementById('formSectionArtikel');
+
+    const audioFileInput = document.getElementById('inputAudioFile');
+    const audioDropzone = document.getElementById('audioDropzone');
+    const audioDropzoneText = document.getElementById('audioDropzoneText');
+    const defaultAudioDropzoneHtml = audioDropzoneText ? audioDropzoneText.innerHTML : '';
 
     function openModal() {
         if (modal) {
@@ -36,9 +54,397 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    if (btnUnggah) {
-        btnUnggah.addEventListener('click', openModal);
+    function slugToTitle(segment) {
+        const cleaned = decodeURIComponent(segment || '')
+            .replace(/\.[a-z0-9]{1,5}$/i, '')
+            .replace(/[-_]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!cleaned || cleaned.length < 3 || /^\d+$/.test(cleaned)) {
+            return '';
+        }
+        return cleaned.replace(/\b\w/g, ch => ch.toUpperCase());
     }
+
+    function parseUrlMeta(rawUrl, fallbackDomain) {
+        const cleaned = (rawUrl || '').trim();
+        if (!cleaned) {
+            return { href: '#', domain: fallbackDomain, youtubeId: null, suggestedTitle: '' };
+        }
+
+        const candidate = /^[a-z]+:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+        try {
+            const parsed = new URL(candidate);
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                return { href: '#', domain: fallbackDomain, youtubeId: null, suggestedTitle: '' };
+            }
+
+            const host = parsed.hostname.replace(/^www\./i, '');
+            let youtubeId = null;
+            if (host === 'youtu.be') {
+                youtubeId = parsed.pathname.replace(/^\/+/, '').split('/')[0] || null;
+            } else if (host.endsWith('youtube.com')) {
+                youtubeId = parsed.searchParams.get('v');
+                if (!youtubeId) {
+                    const parts = parsed.pathname.split('/').filter(Boolean);
+                    if (parts[0] === 'shorts' || parts[0] === 'embed' || parts[0] === 'live') {
+                        youtubeId = parts[1] || null;
+                    }
+                }
+            }
+
+            const showPath = parsed.pathname && parsed.pathname !== '/' && !(youtubeId && parsed.pathname === '/watch');
+            const pathPreview = showPath
+                ? parsed.pathname.slice(0, 28) + (parsed.pathname.length > 28 ? '...' : '')
+                : '';
+
+            const pathSegments = parsed.pathname.split('/').filter(Boolean);
+            const lastSegment = pathSegments.length > 0 ? pathSegments[pathSegments.length - 1] : '';
+            const suggestedTitle = youtubeId ? '' : slugToTitle(lastSegment);
+
+            return {
+                href: parsed.toString(),
+                domain: `${host}${pathPreview}`,
+                youtubeId: youtubeId,
+                suggestedTitle: suggestedTitle,
+            };
+        } catch (err) {
+            return { href: '#', domain: cleaned || fallbackDomain, youtubeId: null, suggestedTitle: '' };
+        }
+    }
+
+    function bindModalPreviewSync(config) {
+        const urlInput = document.getElementById(config.urlInputId);
+        const titleInput = document.getElementById(config.titleInputId);
+        const descInput = document.getElementById(config.descInputId);
+        const previewDomain = document.getElementById(config.previewDomainId);
+        const previewTitle = document.getElementById(config.previewTitleId);
+        const previewDesc = document.getElementById(config.previewDescId);
+        const previewThumb = document.getElementById(config.previewThumbId);
+        const previewPlaceholder = document.getElementById(config.previewPlaceholderId);
+
+        if (!urlInput && !titleInput && !descInput) return function () {};
+
+        const defaultDomain = previewDomain?.getAttribute('data-default-domain') || '';
+        const defaultTitle = previewTitle?.getAttribute('data-default-title') || '';
+        const defaultDesc = previewDesc?.getAttribute('data-default-desc') || '';
+        const defaultThumb = previewThumb?.getAttribute('data-default-thumb') || previewThumb?.getAttribute('src') || '';
+
+        let manualTitleEdited = false;
+        let lastUrlValue = (urlInput ? urlInput.value : '').trim();
+        let oembedSeq = 0;
+
+        function setThumbVisible(src) {
+            if (!previewThumb) return;
+            if (src) {
+                if (previewThumb.getAttribute('src') !== src) {
+                    previewThumb.setAttribute('src', src);
+                }
+                previewThumb.style.display = 'block';
+                if (previewPlaceholder) previewPlaceholder.style.display = 'none';
+            } else {
+                previewThumb.style.display = 'none';
+                if (previewPlaceholder) previewPlaceholder.style.display = 'block';
+            }
+        }
+
+        if (previewThumb) {
+            previewThumb.addEventListener('error', function () {
+                if (defaultThumb && previewThumb.getAttribute('src') !== defaultThumb) {
+                    setThumbVisible(defaultThumb);
+                } else {
+                    setThumbVisible('');
+                }
+            });
+        }
+
+        function updateTitleAndPreview(newTitle) {
+            if (titleInput) {
+                titleInput.value = newTitle;
+            }
+            if (previewTitle) {
+                previewTitle.textContent = newTitle || defaultTitle;
+            }
+        }
+
+        function sync(fromUrlChange = false, customThumbOverride = '') {
+            const rawUrl = urlInput ? urlInput.value.trim() : '';
+            const urlChanged = fromUrlChange && rawUrl !== lastUrlValue;
+            lastUrlValue = rawUrl;
+
+            const meta = parseUrlMeta(rawUrl, defaultDomain);
+
+            if (previewDomain) {
+                previewDomain.textContent = meta.domain || defaultDomain;
+                previewDomain.setAttribute('href', meta.href);
+            }
+
+            if (urlChanged && !manualTitleEdited) {
+                if (!config.isVideo && meta.suggestedTitle) {
+                    updateTitleAndPreview(meta.suggestedTitle);
+                } else if (config.isVideo && meta.youtubeId && typeof window.fetch === 'function') {
+                    const currentSeq = ++oembedSeq;
+                    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(meta.href)}&format=json`;
+                    fetch(oembedUrl)
+                        .then(res => (res.ok ? res.json() : null))
+                        .then(data => {
+                            if (currentSeq !== oembedSeq || manualTitleEdited) return;
+                            if (data && typeof data.title === 'string' && data.title.trim() !== '') {
+                                updateTitleAndPreview(data.title.trim());
+                            }
+                        })
+                        .catch(() => {});
+                }
+            }
+
+            if (previewTitle && titleInput) {
+                const titleVal = titleInput.value.trim();
+                previewTitle.textContent = titleVal || defaultTitle;
+            }
+            if (previewDesc && descInput) {
+                const descVal = descInput.value.trim();
+                previewDesc.textContent = descVal || defaultDesc;
+            }
+            if (previewThumb) {
+                if (customThumbOverride) {
+                    setThumbVisible(customThumbOverride);
+                } else if (config.isVideo) {
+                    const nextSrc = meta.youtubeId
+                        ? `https://img.youtube.com/vi/${encodeURIComponent(meta.youtubeId)}/hqdefault.jpg`
+                        : defaultThumb;
+                    setThumbVisible(nextSrc);
+                } else {
+                    setThumbVisible(defaultThumb);
+                }
+            }
+        }
+
+        if (urlInput) {
+            urlInput.addEventListener('input', () => sync(true));
+            urlInput.addEventListener('change', () => sync(true));
+        }
+        if (titleInput) {
+            titleInput.addEventListener('input', () => {
+                manualTitleEdited = titleInput.value.trim() !== '';
+                sync(false);
+            });
+        }
+        if (descInput) {
+            descInput.addEventListener('input', () => sync(false));
+        }
+
+        sync(false);
+        return function (options = {}) {
+            if (typeof options.manualTitleEdited === 'boolean') {
+                manualTitleEdited = options.manualTitleEdited;
+            }
+            lastUrlValue = (urlInput ? urlInput.value : '').trim();
+            sync(false, options.thumbOverride || '');
+        };
+    }
+
+    const syncVideoPreview = bindModalPreviewSync({
+        urlInputId: 'inputUrlVideo',
+        titleInputId: 'inputJudulVideo',
+        descInputId: 'inputDeskripsiVideo',
+        previewDomainId: 'previewDomainVideo',
+        previewTitleId: 'previewTitleVideo',
+        previewDescId: 'previewDescVideo',
+        previewThumbId: 'previewThumbVideo',
+        previewPlaceholderId: 'previewThumbVideoPlaceholder',
+        isVideo: true,
+    });
+
+    const syncArtikelPreview = bindModalPreviewSync({
+        urlInputId: 'inputUrlArtikel',
+        titleInputId: 'inputJudulArtikel',
+        descInputId: 'inputDeskripsiArtikel',
+        previewDomainId: 'previewDomainArtikel',
+        previewTitleId: 'previewTitleArtikel',
+        previewDescId: 'previewDescArtikel',
+        previewThumbId: 'previewThumbArtikel',
+        previewPlaceholderId: 'previewThumbArtikelPlaceholder',
+        isVideo: false,
+    });
+
+    function toggleSectionInputs(sectionEl, enabled) {
+        if (!sectionEl) return;
+        sectionEl.querySelectorAll('input, textarea, select').forEach(el => {
+            el.disabled = !enabled;
+        });
+    }
+
+    function setActiveFormat(format) {
+        if (btnFormatAudio) btnFormatAudio.classList.remove('is-active');
+        if (btnFormatVideo) btnFormatVideo.classList.remove('is-active');
+        if (btnFormatArtikel) btnFormatArtikel.classList.remove('is-active');
+
+        if (formSectionAudio) formSectionAudio.style.display = 'none';
+        if (formSectionVideo) formSectionVideo.style.display = 'none';
+        if (formSectionArtikel) formSectionArtikel.style.display = 'none';
+
+        toggleSectionInputs(formSectionAudio, false);
+        toggleSectionInputs(formSectionVideo, false);
+        toggleSectionInputs(formSectionArtikel, false);
+
+        if (inputJenisKonten) {
+            inputJenisKonten.value = format;
+        }
+
+        if (format === 'video') {
+            if (btnFormatVideo) btnFormatVideo.classList.add('is-active');
+            if (formSectionVideo) formSectionVideo.style.display = 'block';
+            toggleSectionInputs(formSectionVideo, true);
+            syncVideoPreview();
+        } else if (format === 'audio') {
+            if (btnFormatAudio) btnFormatAudio.classList.add('is-active');
+            if (formSectionAudio) formSectionAudio.style.display = 'block';
+            toggleSectionInputs(formSectionAudio, true);
+        } else {
+            if (btnFormatArtikel) btnFormatArtikel.classList.add('is-active');
+            if (formSectionArtikel) formSectionArtikel.style.display = 'block';
+            toggleSectionInputs(formSectionArtikel, true);
+            syncArtikelPreview();
+        }
+    }
+
+    function getActiveTagsRow(format) {
+        if (format === 'video') return document.getElementById('rehatTagsRowVideo');
+        if (format === 'audio') return document.getElementById('rehatTagsRowAudio');
+        return document.getElementById('rehatTagsRow');
+    }
+
+    function applyTagsToRow(row, selectedTags) {
+        if (!row) return;
+        const normalized = (selectedTags || []).map(t => String(t).trim().toLowerCase());
+        const pills = row.querySelectorAll('.rehat-tag-pill:not(.rehat-tag-pill--add)');
+        const existingLower = new Set();
+
+        pills.forEach(pill => {
+            const text = pill.querySelector('.rehat-tag-pill__text')?.textContent.trim() || '';
+            const lower = text.toLowerCase();
+            existingLower.add(lower);
+            if (normalized.includes(lower)) {
+                pill.classList.remove('is-inactive');
+            } else {
+                pill.classList.add('is-inactive');
+            }
+        });
+
+        const addBtn = row.querySelector('.rehat-tag-pill--add');
+        (selectedTags || []).forEach(tag => {
+            const name = String(tag).trim();
+            if (!name || existingLower.has(name.toLowerCase())) return;
+            const tagEl = document.createElement('div');
+            tagEl.className = 'rehat-tag-pill';
+            tagEl.setAttribute('role', 'button');
+            tagEl.setAttribute('tabindex', '0');
+            tagEl.title = 'Klik untuk memilih/membatalkan, klik dua kali untuk ubah teks';
+            tagEl.innerHTML = `<span class="rehat-tag-pill__text"></span><button type="button" class="rehat-tag-pill__remove" aria-label="Hapus tag">&times;</button>`;
+            tagEl.querySelector('.rehat-tag-pill__text').textContent = name;
+            row.insertBefore(tagEl, addBtn);
+            initTagPill(tagEl);
+        });
+    }
+
+    function resetCreateForm() {
+        if (!formRehatModal) return;
+        const storeUrl = formRehatModal.getAttribute('data-store-url');
+        const defaultTab = formRehatModal.getAttribute('data-default-tab') || 'artikel';
+
+        formRehatModal.action = storeUrl;
+        if (inputFormMethod) inputFormMethod.value = 'POST';
+        if (modalTitle) modalTitle.textContent = 'Unggah Media Baru';
+
+        formRehatModal.querySelectorAll('input[type="text"], textarea').forEach(el => {
+            el.value = el.id === 'inputWarnaAudio' ? '#4F4F4F' : '';
+        });
+        formRehatModal.querySelectorAll('input[type="file"]').forEach(el => {
+            el.value = '';
+        });
+        if (audioDropzoneText) {
+            audioDropzoneText.innerHTML = defaultAudioDropzoneHtml;
+        }
+
+        ['rehatTagsRow', 'rehatTagsRowVideo', 'rehatTagsRowAudio'].forEach(id => {
+            const row = document.getElementById(id);
+            if (!row) return;
+            row.querySelectorAll('.rehat-tag-pill:not(.rehat-tag-pill--add)').forEach((pill, idx) => {
+                if (idx <= 2) {
+                    pill.classList.remove('is-inactive');
+                } else {
+                    pill.classList.add('is-inactive');
+                }
+            });
+        });
+
+        setActiveFormat(defaultTab);
+        syncVideoPreview({ manualTitleEdited: false });
+        syncArtikelPreview({ manualTitleEdited: false });
+    }
+
+    function openEditModal(item) {
+        if (!formRehatModal || !item) return;
+        const updateBase = formRehatModal.getAttribute('data-update-base');
+        const jenis = item.jenis_konten || 'artikel';
+
+        formRehatModal.action = `${updateBase}/${item.id}`;
+        if (inputFormMethod) inputFormMethod.value = 'PUT';
+        if (modalTitle) modalTitle.textContent = 'Edit Konten Rehat';
+
+        formRehatModal.querySelectorAll('input[type="file"]').forEach(el => {
+            el.value = '';
+        });
+        if (audioDropzoneText) {
+            audioDropzoneText.innerHTML = item.media_url
+                ? `Berkas saat ini tersedia (unggah baru untuk mengganti)`
+                : defaultAudioDropzoneHtml;
+        }
+
+        setActiveFormat(jenis);
+
+        if (jenis === 'video') {
+            document.getElementById('inputUrlVideo').value = item.url_sumber || item.media_url || '';
+            document.getElementById('inputJudulVideo').value = item.judul || '';
+            document.getElementById('inputKreatorVideo').value = item.kreator || '';
+            document.getElementById('inputDurasiVideo').value = item.durasi_input || '';
+            document.getElementById('inputDeskripsiVideo').value = item.deskripsi || '';
+            syncVideoPreview({ manualTitleEdited: true, thumbOverride: item.thumbnail_url || '' });
+        } else if (jenis === 'audio') {
+            document.getElementById('inputJudulAudio').value = item.judul || '';
+            document.getElementById('inputDeskripsiAudio').value = item.deskripsi || '';
+            document.getElementById('inputPengisiSuara').value = item.kreator || '';
+            document.getElementById('inputDurasiAudio').value = item.durasi_input || '';
+            document.getElementById('inputWarnaAudio').value = item.warna || '#4F4F4F';
+        } else {
+            document.getElementById('inputUrlArtikel').value = item.url_sumber || item.media_url || '';
+            document.getElementById('inputJudulArtikel').value = item.judul || '';
+            document.getElementById('inputKreatorArtikel').value = item.kreator || '';
+            document.getElementById('inputDeskripsiArtikel').value = item.deskripsi || '';
+            syncArtikelPreview({ manualTitleEdited: true, thumbOverride: item.thumbnail_url || '' });
+        }
+
+        applyTagsToRow(getActiveTagsRow(jenis), item.kategori || []);
+        openModal();
+    }
+
+    if (btnUnggah) {
+        btnUnggah.addEventListener('click', function () {
+            resetCreateForm();
+            openModal();
+        });
+    }
+
+    document.querySelectorAll('.rehat-btn--edit[data-rehat]').forEach(btn => {
+        btn.addEventListener('click', function () {
+            try {
+                const payload = JSON.parse(this.getAttribute('data-rehat') || '{}');
+                openEditModal(payload);
+            } catch (e) {
+                console.error('Gagal membaca data konten rehat:', e);
+            }
+        });
+    });
 
     if (btnTutup) {
         btnTutup.addEventListener('click', closeModal);
@@ -58,51 +464,129 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    const btnFormatAudio = document.getElementById('btnFormatAudio');
-    const btnFormatVideo = document.getElementById('btnFormatVideo');
-    const btnFormatArtikel = document.getElementById('btnFormatArtikel');
-    const formSectionAudio = document.getElementById('formSectionAudio');
-    const formSectionVideo = document.getElementById('formSectionVideo');
-    const formSectionArtikel = document.getElementById('formSectionArtikel');
+    function bindFormatSelector(btn, format) {
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+            setActiveFormat(format);
+        });
+        btn.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveFormat(format);
+            }
+        });
+    }
 
-    function setActiveFormat(format) {
-        if (btnFormatAudio) btnFormatAudio.classList.remove('is-active');
-        if (btnFormatVideo) btnFormatVideo.classList.remove('is-active');
-        if (btnFormatArtikel) btnFormatArtikel.classList.remove('is-active');
+    bindFormatSelector(btnFormatVideo, 'video');
+    bindFormatSelector(btnFormatAudio, 'audio');
+    bindFormatSelector(btnFormatArtikel, 'artikel');
 
-        if (formSectionAudio) formSectionAudio.style.display = 'none';
-        if (formSectionVideo) formSectionVideo.style.display = 'none';
-        if (formSectionArtikel) formSectionArtikel.style.display = 'none';
+    const inputJudulAudio = document.getElementById('inputJudulAudio');
 
-        if (format === 'video') {
-            if (btnFormatVideo) btnFormatVideo.classList.add('is-active');
-            if (formSectionVideo) formSectionVideo.style.display = 'block';
-        } else if (format === 'audio') {
-            if (btnFormatAudio) btnFormatAudio.classList.add('is-active');
-            if (formSectionAudio) formSectionAudio.style.display = 'block';
-        } else if (format === 'artikel') {
-            if (btnFormatArtikel) btnFormatArtikel.classList.add('is-active');
-            if (formSectionArtikel) formSectionArtikel.style.display = 'block';
+    function formatFileSize(bytes) {
+        if (!bytes || bytes <= 0) return '0 KB';
+        if (bytes >= 1024 * 1024) {
+            return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+        }
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+
+    function handleAudioFileSelected(file) {
+        if (!file) {
+            if (audioDropzoneText) {
+                audioDropzoneText.innerHTML = defaultAudioDropzoneHtml;
+            }
+            return;
+        }
+        if (audioDropzoneText) {
+            audioDropzoneText.textContent = '';
+            const label = document.createTextNode('Berkas terpilih: ');
+            const strong = document.createElement('strong');
+            strong.textContent = `${file.name} (${formatFileSize(file.size)})`;
+            const sep = document.createTextNode(' · ');
+            const changeLink = document.createElement('a');
+            changeLink.href = 'javascript:void(0)';
+            changeLink.className = 'rehat-dropzone__link';
+            changeLink.textContent = 'Ganti berkas';
+            audioDropzoneText.append(label, strong, sep, changeLink);
+        }
+        if (inputJudulAudio && inputJudulAudio.value.trim() === '') {
+            const suggested = slugToTitle(file.name);
+            if (suggested) {
+                inputJudulAudio.value = suggested;
+            }
         }
     }
 
-    if (btnFormatVideo) {
-        btnFormatVideo.addEventListener('click', function () {
-            setActiveFormat('video');
+    if (audioFileInput) {
+        audioFileInput.addEventListener('click', function (e) {
+            e.stopPropagation();
+        });
+        audioFileInput.addEventListener('change', function () {
+            const selected = this.files && this.files.length > 0 ? this.files[0] : null;
+            handleAudioFileSelected(selected);
         });
     }
 
-    if (btnFormatAudio) {
-        btnFormatAudio.addEventListener('click', function () {
-            setActiveFormat('audio');
+    if (audioDropzone && audioFileInput) {
+        audioDropzone.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                audioFileInput.click();
+            }
+        });
+        audioDropzone.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            audioDropzone.style.borderColor = '#76061C';
+        });
+        audioDropzone.addEventListener('dragleave', function () {
+            audioDropzone.style.borderColor = '';
+        });
+        audioDropzone.addEventListener('drop', function (e) {
+            e.preventDefault();
+            audioDropzone.style.borderColor = '';
+            const files = e.dataTransfer ? e.dataTransfer.files : null;
+            if (files && files.length > 0) {
+                try {
+                    audioFileInput.files = files;
+                } catch (_) {}
+                handleAudioFileSelected(files[0]);
+            }
         });
     }
 
-    if (btnFormatArtikel) {
-        btnFormatArtikel.addEventListener('click', function () {
-            setActiveFormat('artikel');
+    document.querySelectorAll('[data-submit-status]').forEach(btn => {
+        btn.addEventListener('click', function () {
+            if (!formRehatModal) return;
+
+            const status = this.getAttribute('data-submit-status') || 'dipublikasi';
+            if (inputStatusRehat) {
+                inputStatusRehat.value = status;
+            }
+
+            const activeFormat = inputJenisKonten ? inputJenisKonten.value : 'artikel';
+            const activeRow = getActiveTagsRow(activeFormat);
+            if (kategoriInputsContainer) {
+                kategoriInputsContainer.innerHTML = '';
+                if (activeRow) {
+                    activeRow.querySelectorAll('.rehat-tag-pill:not(.rehat-tag-pill--add):not(.is-inactive)').forEach(pill => {
+                        const text = pill.querySelector('.rehat-tag-pill__text')?.textContent.trim() || '';
+                        if (text !== '') {
+                            const hidden = document.createElement('input');
+                            hidden.type = 'hidden';
+                            hidden.name = 'kategori[]';
+                            hidden.value = text;
+                            kategoriInputsContainer.appendChild(hidden);
+                        }
+                    });
+                }
+            }
+
+            formRehatModal.submit();
         });
-    }
+    });
+
+    setActiveFormat(inputJenisKonten ? inputJenisKonten.value : 'artikel');
 
     function initTagPill(tagEl) {
         if (!tagEl || tagEl.classList.contains('rehat-tag-pill--add')) return;
@@ -167,8 +651,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 tagEl.title = 'Klik untuk memilih/membatalkan, klik dua kali untuk ubah teks';
                 tagEl.setAttribute('role', 'button');
                 tagEl.setAttribute('tabindex', '0');
-                tagEl.onclick = function() { this.classList.toggle('is-inactive'); };
-                tagEl.innerHTML = `<span class="rehat-tag-pill__text" ondblclick="event.stopPropagation(); let t = prompt('Ubah nama topik/kategori:', this.textContent.trim()); if(t) this.textContent = t.trim();">${val}</span><button type="button" class="rehat-tag-pill__remove" onclick="event.stopPropagation(); this.parentElement.remove()" aria-label="Hapus tag">&times;</button>`;
+                tagEl.innerHTML = `<span class="rehat-tag-pill__text"></span><button type="button" class="rehat-tag-pill__remove" aria-label="Hapus tag">&times;</button>`;
+                tagEl.querySelector('.rehat-tag-pill__text').textContent = val;
                 row.insertBefore(tagEl, btn);
                 initTagPill(tagEl);
             }
@@ -201,6 +685,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     setupTagAddition('btnTambahTag', 'rehatTagsRow');
     setupTagAddition('btnTambahTagVideo', 'rehatTagsRowVideo');
+    setupTagAddition('btnTambahTagAudio', 'rehatTagsRowAudio');
 
     const RehatMediaManager = {
         currentMedia: null,
