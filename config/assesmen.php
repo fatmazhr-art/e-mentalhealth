@@ -1,7 +1,9 @@
 <?php
 
 /*
-
+ * Konfigurasi skoring DASS-21. SATU-SATUNYA tempat rumus dan batas kategori.
+ * Dipakai oleh App\Services\AssesmenScoring (API dan dashboard admin).
+ * Sumber: Lovibond & Lovibond (1995). Lihat docs/DASS-21_Panduan_Skoring.md.
  */
 return [
     // DASS-21 adalah versi pendek DASS-42, jadi skor subskala wajib dikali 2.
@@ -40,6 +42,15 @@ return [
         'depresi' => 'Depresi',
         'cemas'   => 'Kecemasan',
         'stres'   => 'Stres',
+    ],
+
+    // Warna badge kategori di halaman admin (sama dengan palet dashboard).
+    'warna_kategori' => [
+        'normal'       => ['bg' => '#9ACD00', 'text' => '#1B1B1B'],
+        'ringan'       => ['bg' => '#1A3FF0', 'text' => '#FFFFFF'],
+        'sedang'       => ['bg' => '#EBA100', 'text' => '#1B1B1B'],
+        'berat'        => ['bg' => '#E50000', 'text' => '#FFFFFF'],
+        'sangat_berat' => ['bg' => '#700000', 'text' => '#FFFFFF'],
     ],
 
     // Masa berlaku token pengguna anonim (menit). Dipakai untuk mengisi soal penyebab.
