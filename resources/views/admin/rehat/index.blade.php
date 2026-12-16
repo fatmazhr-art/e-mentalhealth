@@ -46,6 +46,22 @@
 
     <hr class="rehat-divider">
 
+    @if(session('success'))
+        <div class="rehat-alert rehat-alert--success" role="alert" style="margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; font-size: 13.5px; font-weight: 600;">
+            {{ session('success') }}
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="rehat-alert rehat-alert--error" role="alert" style="margin-bottom: 16px; padding: 12px 16px; border-radius: 10px; background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; font-size: 13.5px; font-weight: 600;">
+            <ul style="margin: 0; padding-left: 18px;">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div class="rehat-nav-row">
         <div class="rehat-tabs" role="tablist">
             <a href="{{ route('admin.rehat.index', ['tab' => 'artikel']) }}"

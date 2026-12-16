@@ -1,13 +1,12 @@
 @php
     $tipe = $tipe ?? 'artikel';
     $mediaId = $item['id'] ?? ($tipe . '-' . md5($item['judul'] ?? uniqid()));
-    $durasiClean = isset($item['durasi']) ? trim(str_replace(['Durasi', 'min', 'Min'], '', $item['durasi'])) : '35';
-    if (!str_contains($durasiClean, ':')) {
-        $durasiFormatted = sprintf('%02d:00', (int)$durasiClean);
-    } else {
-        $durasiFormatted = $durasiClean;
-    }
-    $durasiSeconds = $item['durasi_detik'] ?? 2100;
+    $durasiSeconds = (int) ($item['durasi_detik'] ?? 0);
+    $durasiFormatted = $durasiSeconds > 0
+        ? sprintf('%02d:%02d', intdiv($durasiSeconds, 60), $durasiSeconds % 60)
+        : '00:00';
+    $thumbnailUrl = $item['thumbnail_url'] ?? '';
+    $kategoriTags = $item['kategori'] ?? [];
 @endphp
 
 <div class="rehat-card"
@@ -39,18 +38,16 @@
             @include('admin.components.video-player', [
                 'mediaId' => $mediaId,
                 'mediaUrl' => $item['media_url'] ?? '',
-                'thumbnail' => !empty($item['gambar']) && file_exists(public_path('images/admin/rehat/' . $item['gambar']))
-                    ? asset('images/admin/rehat/' . $item['gambar']) . '?v=' . filemtime(public_path('images/admin/rehat/' . $item['gambar']))
-                    : '',
+                'thumbnail' => $thumbnailUrl,
                 'title' => $item['judul'] ?? 'Video',
                 'duration' => $durasiFormatted,
-                'durationSeconds' => $durasiSeconds,
+                'durationSeconds' => $durasiSeconds > 0 ? $durasiSeconds : 60,
             ])
 
         @else
 
-            @if(!empty($item['gambar']) && file_exists(public_path('images/admin/rehat/' . $item['gambar'])))
-                <img src="{{ asset('images/admin/rehat/' . $item['gambar']) }}?v={{ filemtime(public_path('images/admin/rehat/' . $item['gambar'])) }}"
+            @if($thumbnailUrl !== '')
+                <img src="{{ $thumbnailUrl }}"
                      alt="{{ $item['judul'] }}"
                      class="rehat-card__thumb"
                      onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
@@ -65,19 +62,25 @@
         <h3 class="rehat-card__title" title="{{ $item['judul'] }}">{{ $item['judul'] }}</h3>
         <p class="rehat-card__desc">{{ $item['deskripsi'] }}</p>
 
+        @if(!empty($kategoriTags))
+            <div class="rehat-card__tags" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">
+                @foreach($kategoriTags as $tag)
+                    <span style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #F3EAE0; color: #6B1D2F; font-weight: 600;">{{ $tag }}</span>
+                @endforeach
+            </div>
+        @endif
+
         @if($tipe === 'audio')
             <div class="rehat-media-error" id="audioError-{{ $mediaId }}" style="display: none;">
                 <span class="material-icons-round">error_outline</span>
                 <span>Media tidak dapat diputar</span>
             </div>
-        @endif
 
-        @if($tipe === 'audio')
             @include('admin.components.audio-player-bar', [
                 'mediaId' => $mediaId,
                 'mediaUrl' => $item['media_url'] ?? '',
                 'duration' => $durasiFormatted,
-                'durationSeconds' => $durasiSeconds,
+                'durationSeconds' => $durasiSeconds > 0 ? $durasiSeconds : 60,
             ])
         @endif
 
@@ -110,15 +113,28 @@
 
     <div class="rehat-card__actions">
         @if(strtolower($item['status']) === 'draf')
-            <button type="button" class="rehat-btn rehat-btn--terbitkan" onclick="alert('Konten berhasil diterbitkan!')">
-                TERBITKAN
-            </button>
+            <form method="POST" action="{{ route('admin.rehat.terbitkan', $item['id']) }}" style="display: inline;">
+                @csrf
+                @method('PATCH')
+                <button type="submit" class="rehat-btn rehat-btn--terbitkan">
+                    TERBITKAN
+                </button>
+            </form>
         @endif
-        <button type="button" class="rehat-btn rehat-btn--edit" onclick="alert('Edit konten: {{ addslashes($item['judul']) }}')">
+        <button type="button"
+                class="rehat-btn rehat-btn--edit"
+                data-rehat='@json($item)'>
             EDIT
         </button>
-        <button type="button" class="rehat-btn rehat-btn--hapus" onclick="if(confirm('Apakah Anda yakin ingin menghapus konten ini?')) { alert('Konten dihapus'); }">
-            HAPUS
-        </button>
+        <form method="POST"
+              action="{{ route('admin.rehat.destroy', $item['id']) }}"
+              style="display: inline;"
+              onsubmit="return confirm('Apakah Anda yakin ingin menghapus konten ini?')">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="rehat-btn rehat-btn--hapus">
+                HAPUS
+            </button>
+        </form>
     </div>
 </div>
