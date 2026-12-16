@@ -7,7 +7,16 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /*
-
+ * PENGGANTI isi database/seeders/SoalSeeder.php yang lama (9 soal contoh SEMENTARA).
+ * Nama class dan file sengaja tetap SoalSeeder, jadi DatabaseSeeder tidak perlu diubah.
+ *
+ * Mengisi 21 soal DASS-21 + 20 soal penyebab (12 skala 1-5, 8 pilihan ganda).
+ * Syarat: PenggunaSeeder sudah jalan (butuh akun admin) dan tiga migration baru sudah dijalankan
+ * (kolom urutan, aktif, tipe_jawaban, dst.).
+ *
+ * Teks DASS di bawah hanyalah CONTOH terjemahan. Ganti dengan versi Indonesia yang
+ * sudah divalidasi (misalnya Ifdil dkk., 2022) sebelum dipakai di aplikasi final.
+ * Teks soal penyebab adalah draf rancangan, bukan instrumen tervalidasi.
  */
 class SoalSeeder extends Seeder
 {
@@ -78,20 +87,22 @@ class SoalSeeder extends Seeder
 
     private function soalPenyebabSkala(int $idAdmin): void
     {
-        // [kategori penyebab, teks]; urutan 1..12 dalam jenis penyebab
+        // [kategori penyebab, teks]; urutan 1..12 dalam jenis penyebab.
+        // Tiap soal berupa pertanyaan lengkap (tanpa bergantung pada kalimat pengantar), sesuai skala
+        // 'Tidak sama sekali' sampai 'Sangat besar'.
         $soal = [
-            ['tugas_akhir', 'Menentukan topik dan judul tugas akhir'],
-            ['tugas_akhir', 'Progres pengerjaan tugas akhir yang terasa lambat'],
-            ['tugas_akhir', 'Komunikasi dan bimbingan dengan dosen pembimbing'],
-            ['tugas_akhir', 'Tenggat waktu dan jadwal sidang'],
-            ['magang', 'Beban tugas dan jam kerja magang'],
-            ['magang', 'Menyesuaikan diri dengan lingkungan dan rekan kerja magang'],
-            ['magang', 'Merasa belum cukup mampu menghadapi pekerjaan magang'],
-            ['magang', 'Tuntutan atau penilaian dari pembimbing lapangan'],
-            ['lainnya', 'Biaya kuliah, magang, dan kebutuhan sehari-hari'],
-            ['lainnya', 'Tuntutan atau masalah dengan keluarga, teman, atau pasangan'],
-            ['lainnya', 'Kondisi kesehatan atau kurang istirahat'],
-            ['lainnya', 'Kekhawatiran tentang pekerjaan dan masa depan setelah lulus'],
+            ['tugas_akhir', 'Seberapa besar beban yang kamu rasakan dari menentukan topik dan judul tugas akhir?'],
+            ['tugas_akhir', 'Seberapa besar beban yang kamu rasakan dari progres tugas akhir yang terasa lambat?'],
+            ['tugas_akhir', 'Seberapa besar beban yang kamu rasakan dari komunikasi dan bimbingan dengan dosen pembimbing?'],
+            ['tugas_akhir', 'Seberapa besar beban yang kamu rasakan dari tenggat waktu dan jadwal sidang?'],
+            ['magang', 'Seberapa besar beban yang kamu rasakan dari beban tugas dan jam kerja magang?'],
+            ['magang', 'Seberapa besar beban yang kamu rasakan dari menyesuaikan diri dengan lingkungan dan rekan kerja magang?'],
+            ['magang', 'Seberapa besar beban yang kamu rasakan dari merasa belum cukup mampu menghadapi pekerjaan magang?'],
+            ['magang', 'Seberapa besar beban yang kamu rasakan dari tuntutan atau penilaian pembimbing lapangan?'],
+            ['lainnya', 'Seberapa besar beban yang kamu rasakan dari biaya kuliah, magang, dan kebutuhan sehari-hari?'],
+            ['lainnya', 'Seberapa besar beban yang kamu rasakan dari masalah dengan keluarga, teman, atau pasangan?'],
+            ['lainnya', 'Seberapa besar beban yang kamu rasakan dari kondisi kesehatan atau kurang istirahat?'],
+            ['lainnya', 'Seberapa besar beban yang kamu rasakan dari kekhawatiran tentang pekerjaan dan masa depan setelah lulus?'],
         ];
 
         foreach ($soal as $i => [$kategoriPenyebab, $pertanyaan]) {
