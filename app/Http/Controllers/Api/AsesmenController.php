@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\HasilAssesmen;
 use App\Services\AssesmenService;
+use App\Services\PenyebabService;
 use Illuminate\Http\Request;
 use RuntimeException;
 
@@ -13,7 +14,7 @@ class AsesmenController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private AssesmenService $service)
+    public function __construct(private AssesmenService $service, private PenyebabService $penyebab)
     {
     }
 
@@ -69,6 +70,43 @@ class AsesmenController extends Controller
 
         // 201 = dibuat. Jika trait ApiResponse punya parameter status, pakai itu sebagai gantinya.
         return $this->success($data, 'Asesmen tersimpan')->setStatusCode(201);
+    }
+
+    /**
+     * POST /assessments/{uuid}/penyebab (terbuka, tanpa auth:sanctum)
+     *
+     * Izin ditentukan oleh data hasil, bukan oleh request:
+     * - hasil milik pengguna login  : wajib token Sanctum milik pemilik hasil
+     * - hasil anonim                : wajib header X-Assessment-Token yang cocok dan belum kedaluwarsa
+     * Hasil milik orang lain, token salah/kedaluwarsa, atau penyebab yang sudah tersimpan dijawab 404.
+     */
+    public function simpanPenyebab(Request $request, HasilAssesmen $hasil)
+    {
+        if (!$this->penyebab->izinkan($hasil, $request->user('sanctum'), (string) $request->header('X-Assessment-Token'))) {
+            return $this->error('Hasil asesmen tidak ditemukan', null, 404);
+        }
+
+        $request->validate([
+            'jawaban'                => 'required|array|min:1',
+            'jawaban.*.id_soal'      => 'required|integer|distinct',
+            'jawaban.*.nilai'        => 'nullable|integer|between:1,5',
+            'jawaban.*.opsi'         => 'nullable|string|max:100',
+            'jawaban.*.sub_kategori' => 'nullable|string|max:50',
+            'jawaban.*.isian'        => 'nullable|string|max:1000',
+        ], [
+            'jawaban.required'           => 'Jawaban wajib diisi.',
+            'jawaban.array'              => 'Format jawaban tidak valid.',
+            'jawaban.*.id_soal.required' => 'ID soal wajib diisi.',
+            'jawaban.*.id_soal.integer'  => 'ID soal harus berupa angka.',
+            'jawaban.*.id_soal.distinct' => 'Satu pertanyaan tidak boleh dijawab dua kali.',
+            'jawaban.*.nilai.integer'    => 'Nilai skala harus berupa angka bulat.',
+            'jawaban.*.nilai.between'    => 'Nilai skala harus antara 1 dan 5.',
+            'jawaban.*.isian.max'        => 'Isian terlalu panjang.',
+        ]);
+
+        $data = $this->penyebab->simpan($hasil, $request->input('jawaban'));
+
+        return $this->success($data, 'Jawaban penyebab tersimpan')->setStatusCode(201);
     }
 
     /** GET /assessments/history (wajib login) */

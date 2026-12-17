@@ -53,6 +53,17 @@ return [
         'sangat_berat' => ['bg' => '#700000', 'text' => '#FFFFFF'],
     ],
 
+    // Penyebab utama: jika rata-rata skala seri dan pilihan langsung mahasiswa tidak menyelesaikan seri,
+    // pakai urutan tetap ini (kategori lain di luar daftar menyusul menurut abjad).
+    'urutan_penyebab' => ['tugas_akhir', 'magang', 'lainnya'],
+
+    // Nama kategori penyebab untuk tampilan (kategori baru buatan admin memakai nama dari kodenya).
+    'label_penyebab' => [
+        'tugas_akhir' => 'Tugas Akhir',
+        'magang'      => 'Magang',
+        'lainnya'     => 'Lainnya',
+    ],
+
     // Masa berlaku token pengguna anonim (menit). Dipakai untuk mengisi soal penyebab.
     'token_menit' => 60,
 
