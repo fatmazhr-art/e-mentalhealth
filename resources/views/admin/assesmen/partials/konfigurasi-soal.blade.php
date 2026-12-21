@@ -1,15 +1,18 @@
-{{-- 
+{{--
     Tab Konfigurasi Soal — Asesmen Mandiri DASS-21
     Sesuai Desain TARGET:
     1. Card 1: Soal DASS - 21
        - 21 Soal  7 Depresi - 7 Kecemasan - 7 Stress
        - Garis pemisah merah maroon
        - Tabel: NO | PERTANYAAN | SKALA | STATUS | AKSI
-       - Footer: Menampilkan 1–6 dari 21 soal
+       - Footer: jumlah soal yang tampil
     2. Card 2: Soal Penyebab
        - Tampil setelah kuesioner untuk mengetahui sumber tekanan pada skala tertinggi
        - Garis pemisah merah maroon
        - Tabel: NO | PERTANYAAN | OPSI JAWABAN | TAMPIL UNTUK | STATUS | AKSI
+
+    Tombol EDIT dan HAPUS mengirim id_soal (bukan nomor urut) lewat atribut data-*,
+    karena nomor urut soal penyebab tidak sama dengan id_soal di database.
 --}}
 
 <div class="konfigurasi-soal-wrapper">
@@ -65,10 +68,23 @@
                             <!-- AKSI (EDIT & HAPUS) -->
                             <td class="td-cfg-aksi">
                                 <div class="cfg-action-buttons">
-                                    <button type="button" class="btn-cfg-edit" onclick="openEditSoalModal('{{ $s['no'] }}', '{{ addslashes($s['pertanyaan']) }}', '{{ $s['skala'] }}')">
+                                    <button type="button" class="btn-cfg-edit"
+                                            data-id="{{ $s['id_soal'] }}"
+                                            data-no="{{ $s['no'] }}"
+                                            data-pertanyaan="{{ $s['pertanyaan'] }}"
+                                            data-skala="{{ $s['skala'] }}"
+                                            data-jenis="dass"
+                                            data-aktif="{{ $s['status'] === 'Aktif' ? 1 : 0 }}"
+                                            onclick="openEditSoalModal(this)">
                                         EDIT
                                     </button>
-                                    <button type="button" class="btn-cfg-hapus" onclick="openHapusSoalModal('{{ $s['no'] }}', '{{ addslashes($s['pertanyaan']) }}', '{{ $s['skala'] }}')">
+                                    <button type="button" class="btn-cfg-hapus"
+                                            data-id="{{ $s['id_soal'] }}"
+                                            data-no="{{ $s['no'] }}"
+                                            data-pertanyaan="{{ $s['pertanyaan'] }}"
+                                            data-skala="{{ $s['skala'] }}"
+                                            data-jenis="dass"
+                                            onclick="openHapusSoalModal(this)">
                                         HAPUS
                                     </button>
                                 </div>
@@ -81,7 +97,7 @@
 
         <!-- Footer Keterangan Jumlah Soal -->
         <div class="konfigurasi-card__footer">
-            Menampilkan 1–6 dari 21 soal
+            Menampilkan {{ count($soalDass) }} soal
         </div>
     </div>
 
@@ -143,10 +159,23 @@
                             <!-- AKSI (EDIT & HAPUS) -->
                             <td class="td-cfg-aksi">
                                 <div class="cfg-action-buttons">
-                                    <button type="button" class="btn-cfg-edit" onclick="openEditSoalModal('{{ $p['no'] }}', '{{ addslashes($p['pertanyaan']) }}', 'Penyebab')">
+                                    <button type="button" class="btn-cfg-edit"
+                                            data-id="{{ $p['id_soal'] }}"
+                                            data-no="{{ $p['no'] }}"
+                                            data-pertanyaan="{{ $p['pertanyaan'] }}"
+                                            data-skala="Penyebab"
+                                            data-jenis="penyebab"
+                                            data-aktif="{{ $p['status'] === 'Aktif' ? 1 : 0 }}"
+                                            onclick="openEditSoalModal(this)">
                                         EDIT
                                     </button>
-                                    <button type="button" class="btn-cfg-hapus" onclick="openHapusSoalModal('{{ $p['no'] }}', '{{ addslashes($p['pertanyaan']) }}', 'Penyebab')">
+                                    <button type="button" class="btn-cfg-hapus"
+                                            data-id="{{ $p['id_soal'] }}"
+                                            data-no="{{ $p['no'] }}"
+                                            data-pertanyaan="{{ $p['pertanyaan'] }}"
+                                            data-skala="Penyebab"
+                                            data-jenis="penyebab"
+                                            onclick="openHapusSoalModal(this)">
                                         HAPUS
                                     </button>
                                 </div>
@@ -155,6 +184,11 @@
                     @endforeach
                 </tbody>
             </table>
+        </div>
+
+        <!-- Footer Keterangan Jumlah Soal -->
+        <div class="konfigurasi-card__footer">
+            Menampilkan {{ count($soalPenyebab) }} soal
         </div>
     </div>
 
@@ -170,7 +204,7 @@
         <form onsubmit="handleSimpanEdit(event)" style="margin-top: 18px;">
             <div class="form-section">
                 <label class="form-section__label" style="font-size: 18px; font-weight: 800;">Pertanyaan</label>
-                <textarea id="editTeksPertanyaan" class="form-control-input" rows="3" style="resize: vertical;">Saya merasa sulit bersantai</textarea>
+                <textarea id="editTeksPertanyaan" class="form-control-input" rows="3" style="resize: vertical;"></textarea>
                 <span class="edit-soal-helper">Pernyataan ini tampil di aplikasi mahasiswa.</span>
             </div>
 
@@ -205,7 +239,7 @@
     </div>
 </div>
 
-<!-- Modal Hapus Soal (Sesuai Desain Target) -->
+<!-- Modal Hapus Soal (Sesuai Desain Target; teksnya diatur oleh assesmen.js sesuai jenis soal) -->
 <div class="hapus-soal-modal-backdrop" id="modalHapusSoal" style="display: none;" onclick="closeHapusSoalModal(event)">
     <div class="hapus-soal-modal-card" onclick="event.stopPropagation()">
         <button type="button" class="edit-soal-modal__close" onclick="closeHapusSoalModal()">&times;</button>
@@ -213,16 +247,9 @@
             <span class="material-icons-round hapus-icon">delete_outline</span>
         </div>
         <h2 class="hapus-soal-title">Hapus Soal Ini?</h2>
-        <div class="hapus-soal-preview" id="hapusSoalPreviewText">
-            Saya merasa sulit untuk bersantai
-        </div>
-        <p class="hapus-soal-desc">
-            Soal akan dihapus permanen dan tidak bisa dikembalikan.<br>
-            Jumlah soal pada skala <span id="hapusSkalaText">Stress</span> akan berkurang dari 7 menjadi 6.
-        </p>
-        <p class="hapus-soal-subdesc">
-            Jika hanya ingin menyembunyikannya sementara, ubah status menjadi nonaktif lewat Edit.
-        </p>
+        <div class="hapus-soal-preview" id="hapusSoalPreviewText"></div>
+        <p class="hapus-soal-desc"></p>
+        <p class="hapus-soal-subdesc"></p>
         <div class="soal-modal__actions" style="justify-content: center; gap: 20px; margin-top: 28px;">
             <button type="button" class="btn-modal-cancel" style="min-width: 140px;" onclick="closeHapusSoalModal()">Batal</button>
             <button type="button" class="btn-modal-submit" style="min-width: 140px; background-color: #80001E;" onclick="handleConfirmHapus()">Ya, Hapus</button>
