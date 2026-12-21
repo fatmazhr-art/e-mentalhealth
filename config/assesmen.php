@@ -64,6 +64,59 @@ return [
         'lainnya'     => 'Lainnya',
     ],
 
+    // Dashboard admin: khusus mahasiswa Jurusan Teknik Informatika, dipecah per prodi.
+    // 'alias' = isi kolom pengguna.prodi yang dianggap prodi itu (huruf besar/kecil diabaikan).
+    // Cek isi sebenarnya: php artisan tinker --execute="print_r(DB::table('pengguna')->where('role','user')->distinct()->pluck('prodi')->all());"
+    'dashboard' => [
+        'jurusan' => 'Teknik Informatika',
+        'prodi' => [
+            'trpl' => [
+                'nama'    => 'TRPL',
+                'lengkap' => 'Teknologi Rekayasa Perangkat Lunak (TRPL)',
+                'alias'   => ['trpl', 'teknologi rekayasa perangkat lunak'],
+            ],
+            'animasi' => [
+                'nama'    => 'Animasi',
+                'lengkap' => 'Animasi',
+                'alias'   => ['animasi'],
+            ],
+            'teknik-informatika' => [
+                'nama'    => 'Teknik Informatika',
+                'lengkap' => 'Teknik Informatika',
+                'alias'   => ['teknik informatika'],
+            ],
+            'TRM' => [
+                'nama'    => 'TRM',
+                'lengkap' => 'Teknologi Rekayasa Multimedia (TRM)',
+                'alias'   => ['trm', 'teknologi rekayasa multimedia'],
+                'alias'   => ['trm', 'teknologi rekayasa multimedia'],
+            ],
+            'RKS' => [
+                'nama'    => 'RKS',
+                'lengkap' => 'Rekayasa Keamanan Siber (RKS)',
+                'alias'   => ['rks', 'rekayasa keamanan siber'],
+            ],
+            'Teknologi Geomatika' => [
+                'nama'    => 'Teknologi Geomatika',
+                'lengkap' => 'Teknologi Geomatika',
+                'alias'   => ['teknologi geomatika'],
+            ],
+            'Teknologi Permainan' => [
+                'nama'    => 'Teknologi Permainan',
+                'lengkap' => 'Teknologi Permainan',
+                'alias'   => ['teknologi permainan'],
+            ],
+        ],
+
+        // SEMENTARA, belum ada aturan dari dosen: ambang STATUS prodi berdasarkan persen kasus berat.
+        'ambang_status' => ['perhatian' => 10, 'waspada' => 5],
+
+        // Tren: jumlah kasus terindikasi N hari terakhir dibanding N hari sebelumnya.
+        // Perubahan di bawah ambang (persen) dianggap "Stabil".
+        'periode_tren_hari'  => 30,
+        'ambang_tren_persen' => 10,
+    ],
+
     // Masa berlaku token pengguna anonim (menit). Dipakai untuk mengisi soal penyebab.
     'token_menit' => 60,
 
