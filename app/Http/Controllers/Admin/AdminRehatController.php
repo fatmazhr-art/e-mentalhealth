@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\KategoriRehat;
 use App\Models\Pengguna;
 use App\Models\Rehat;
+use App\Support\MediaDurationHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -146,14 +147,22 @@ class AdminRehatController extends Controller
         }
 
         $mediaPath = $existing?->media_url;
+        $uploadedFileDuration = null;
         if ($request->hasFile('media_file')) {
-            $newMedia = $request->file('media_file')->store('rehat/media', 'public');
+            $uploadedFile = $request->file('media_file');
+            $uploadedFileDuration = MediaDurationHelper::fromFile(
+                $uploadedFile->getRealPath(),
+                $uploadedFile->getClientOriginalExtension()
+            );
+            $newMedia = $uploadedFile->store('rehat/media', 'public');
             if ($existing) {
                 $this->deleteManagedStorageFile($existing->media_url);
             }
             $mediaPath = $newMedia;
         } elseif (! empty($validated['media_url'])) {
             $mediaPath = $validated['media_url'];
+        } elseif ($jenis === 'video' && ! empty($validated['url_sumber']) && Rehat::extractYoutubeId($validated['url_sumber'])) {
+            $mediaPath = null;
         }
 
         $gambarPath = $existing?->gambar;
@@ -168,10 +177,14 @@ class AdminRehatController extends Controller
         $adminId = Session::get('admin_id')
             ?: Pengguna::where('role', 'admin')->value('id_user');
 
-        $durasiDetik = $this->parseDurasiToSeconds($validated['durasi'] ?? null);
-        if ($durasiDetik === null && $existing) {
-            $durasiDetik = $existing->durasi_detik;
-        }
+        $durasiDetik = $this->resolveMediaDurationSeconds(
+            $jenis,
+            $uploadedFileDuration,
+            $mediaPath,
+            $validated['url_sumber'] ?? $existing?->url_sumber,
+            $validated['durasi'] ?? null,
+            $existing?->durasi_detik
+        );
 
         return DB::transaction(function () use ($existing, $validated, $jenis, $mediaPath, $gambarPath, $adminId, $durasiDetik) {
             $payload = [
@@ -220,6 +233,52 @@ class AdminRehatController extends Controller
         $rehat->kategoris()->sync(array_values(array_unique($ids)));
     }
 
+    private function resolveMediaDurationSeconds(
+        string $jenis,
+        ?int $uploadedFileDuration,
+        ?string $mediaPath,
+        ?string $urlSumber,
+        ?string $browserDetectedDurasi,
+        ?int $existingDurasi
+    ): ?int {
+        if (! in_array($jenis, ['audio', 'video'], true)) {
+            return null;
+        }
+
+        if ($uploadedFileDuration !== null && $uploadedFileDuration > 0) {
+            return $uploadedFileDuration;
+        }
+
+        if ($mediaPath && ! str_starts_with($mediaPath, 'http://') && ! str_starts_with($mediaPath, 'https://')) {
+            $clean = ltrim($mediaPath, '/');
+            $candidates = [
+                storage_path('app/public/' . $clean),
+                public_path($clean),
+            ];
+            foreach ($candidates as $candidate) {
+                $detected = MediaDurationHelper::fromFile($candidate);
+                if ($detected !== null && $detected > 0) {
+                    return $detected;
+                }
+            }
+        }
+
+        if ($jenis === 'video') {
+            $ytUrl = $urlSumber ?: $mediaPath;
+            $ytDuration = MediaDurationHelper::fromYoutubeUrl($ytUrl);
+            if ($ytDuration !== null && $ytDuration > 0) {
+                return $ytDuration;
+            }
+        }
+
+        $fromClient = $this->parseDurasiToSeconds($browserDetectedDurasi);
+        if ($fromClient !== null && $fromClient > 0) {
+            return $fromClient;
+        }
+
+        return $existingDurasi;
+    }
+
     private function parseDurasiToSeconds(?string $durasi): ?int
     {
         if ($durasi === null) {
@@ -254,6 +313,11 @@ class AdminRehatController extends Controller
         $rawMedia = $rehat->jenis_konten === 'artikel'
             ? ($rehat->url_sumber ?: $rehat->media_url)
             : ($rehat->media_url ?: $rehat->url_sumber);
+        $resolvedMedia = Rehat::resolveUrl($rawMedia) ?? '';
+        $thumbnailUrl = Rehat::resolveUrl($rehat->gambar, 'images/admin/rehat') ?? '';
+        if ($thumbnailUrl === '' && $rehat->jenis_konten === 'video') {
+            $thumbnailUrl = Rehat::youtubeThumbnailUrl($resolvedMedia) ?? '';
+        }
 
         $data = [
             'id'            => $rehat->id_rehat,
@@ -265,9 +329,9 @@ class AdminRehatController extends Controller
             'status_raw'    => $rehat->status,
             'warna'         => $rehat->warna ?? '#4F4F4F',
             'gambar'        => $rehat->gambar ?? '',
-            'thumbnail_url' => Rehat::resolveUrl($rehat->gambar, 'images/admin/rehat') ?? '',
+            'thumbnail_url' => $thumbnailUrl,
             'url_sumber'    => $rehat->url_sumber ?? '',
-            'media_url'     => Rehat::resolveUrl($rawMedia) ?? '',
+            'media_url'     => $resolvedMedia,
             'durasi_detik'  => $durasiDetik,
             'durasi_input'  => $durasiDetik > 0 ? sprintf('%02d:%02d', intdiv($durasiDetik, 60), $durasiDetik % 60) : '',
             'kategori'      => $rehat->kategoris->pluck('nama')->values()->all(),
@@ -278,8 +342,9 @@ class AdminRehatController extends Controller
             $data['baca'] = number_format((int) $rehat->jumlah_dilihat, 0, ',', '.') . ' baca';
         } else {
             $data['diputar'] = ((int) $rehat->jumlah_dilihat) . ' X Diputar';
-            $menit = $durasiDetik > 0 ? max(1, (int) round($durasiDetik / 60)) : 0;
-            $data['durasi'] = $menit > 0 ? 'Durasi ' . $menit . ' min' : 'Durasi -';
+            $data['durasi'] = $durasiDetik > 0
+                ? 'Durasi ' . MediaDurationHelper::formatSeconds($durasiDetik)
+                : 'Durasi -';
         }
 
         return $data;

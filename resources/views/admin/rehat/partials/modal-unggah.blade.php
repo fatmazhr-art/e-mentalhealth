@@ -135,25 +135,18 @@
                                value="{{ old('jenis_konten') === 'video' ? old('judul', '') : '' }}">
                     </div>
 
-                    <div class="rehat-form-row-2col">
-                        <div class="rehat-form-group">
-                            <label for="inputKreatorVideo" class="rehat-form-label">PEMBUAT / KREATOR</label>
-                            <input type="text"
-                                   id="inputKreatorVideo"
-                                   name="kreator"
-                                   class="rehat-form-input"
-                                   placeholder="Nama pemateri/kreator"
-                                   value="{{ old('jenis_konten') === 'video' ? old('kreator', '') : '' }}">
-                        </div>
-                        <div class="rehat-form-group">
-                            <label for="inputDurasiVideo" class="rehat-form-label">DURASI (MM:SS)</label>
-                            <input type="text"
-                                   id="inputDurasiVideo"
-                                   name="durasi"
-                                   class="rehat-form-input"
-                                   placeholder="10:00"
-                                   value="{{ old('jenis_konten') === 'video' ? old('durasi', '') : '' }}">
-                        </div>
+                    <div class="rehat-form-group">
+                        <label for="inputKreatorVideo" class="rehat-form-label">PEMBUAT / KREATOR</label>
+                        <input type="text"
+                               id="inputKreatorVideo"
+                               name="kreator"
+                               class="rehat-form-input"
+                               placeholder="Nama pemateri/kreator"
+                               value="{{ old('jenis_konten') === 'video' ? old('kreator', '') : '' }}">
+                        <input type="hidden"
+                               id="inputDurasiVideo"
+                               name="durasi"
+                               value="{{ old('jenis_konten') === 'video' ? old('durasi', '') : '' }}">
                     </div>
 
                     <div class="rehat-form-group">
@@ -236,25 +229,19 @@
                                    value="{{ old('jenis_konten') === 'audio' ? old('kreator', '') : '' }}">
                         </div>
                         <div class="rehat-form-group">
-                            <label for="inputDurasiAudio" class="rehat-form-label">DURASI (MM:SS)</label>
+                            <label for="inputWarnaAudio" class="rehat-form-label">WARNA KARTU AUDIO (HEX)</label>
                             <input type="text"
-                                   id="inputDurasiAudio"
-                                   name="durasi"
+                                   id="inputWarnaAudio"
+                                   name="warna"
                                    class="rehat-form-input"
-                                   placeholder="03:33"
-                                   value="{{ old('jenis_konten') === 'audio' ? old('durasi', '') : '' }}">
+                                   placeholder="#4F4F4F"
+                                   value="{{ old('jenis_konten') === 'audio' ? old('warna', '#4F4F4F') : '#4F4F4F' }}">
                         </div>
                     </div>
-
-                    <div class="rehat-form-group">
-                        <label for="inputWarnaAudio" class="rehat-form-label">WARNA KARTU AUDIO (HEX)</label>
-                        <input type="text"
-                               id="inputWarnaAudio"
-                               name="warna"
-                               class="rehat-form-input"
-                               placeholder="#4F4F4F"
-                               value="{{ old('jenis_konten') === 'audio' ? old('warna', '#4F4F4F') : '#4F4F4F' }}">
-                    </div>
+                    <input type="hidden"
+                           id="inputDurasiAudio"
+                           name="durasi"
+                           value="{{ old('jenis_konten') === 'audio' ? old('durasi', '') : '' }}">
 
                     <div class="rehat-form-group">
                         <label class="rehat-form-label rehat-form-label--case">Kategori & Topik masalah</label>

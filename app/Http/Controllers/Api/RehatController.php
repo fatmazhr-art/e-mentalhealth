@@ -97,12 +97,15 @@ class RehatController extends Controller
 
     private function formatRehat(Rehat $item): array
     {
-        $thumbnail = Rehat::resolveUrl($item->gambar, 'images/admin/rehat');
-
         $rawMedia = $item->jenis_konten === 'artikel'
             ? ($item->url_sumber ?: $item->media_url)
             : ($item->media_url ?: $item->url_sumber);
         $mediaUrl = Rehat::resolveUrl($rawMedia);
+
+        $thumbnail = Rehat::resolveUrl($item->gambar, 'images/admin/rehat');
+        if (! $thumbnail && $item->jenis_konten === 'video') {
+            $thumbnail = Rehat::youtubeThumbnailUrl($mediaUrl);
+        }
 
         return [
             'id'             => $item->id_rehat,

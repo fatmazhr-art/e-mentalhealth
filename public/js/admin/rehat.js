@@ -356,7 +356,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (inputFormMethod) inputFormMethod.value = 'POST';
         if (modalTitle) modalTitle.textContent = 'Unggah Media Baru';
 
-        formRehatModal.querySelectorAll('input[type="text"], textarea').forEach(el => {
+        formRehatModal.querySelectorAll('input[type="text"], input[type="hidden"][name="durasi"], textarea').forEach(el => {
             el.value = el.id === 'inputWarnaAudio' ? '#4F4F4F' : '';
         });
         formRehatModal.querySelectorAll('input[type="file"]').forEach(el => {
@@ -482,6 +482,9 @@ document.addEventListener('DOMContentLoaded', function () {
     bindFormatSelector(btnFormatArtikel, 'artikel');
 
     const inputJudulAudio = document.getElementById('inputJudulAudio');
+    const inputDurasiAudio = document.getElementById('inputDurasiAudio');
+    const inputVideoFile = document.getElementById('inputVideoFile');
+    const inputDurasiVideo = document.getElementById('inputDurasiVideo');
 
     function formatFileSize(bytes) {
         if (!bytes || bytes <= 0) return '0 KB';
@@ -491,31 +494,88 @@ document.addEventListener('DOMContentLoaded', function () {
         return `${Math.max(1, Math.round(bytes / 1024))} KB`;
     }
 
+    function detectMediaFileDuration(file, tagName, onDetected) {
+        if (!file || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+            return;
+        }
+        const objectUrl = URL.createObjectURL(file);
+        const media = document.createElement(tagName);
+        media.preload = 'metadata';
+
+        const cleanup = () => {
+            media.removeAttribute('src');
+            URL.revokeObjectURL(objectUrl);
+        };
+
+        media.addEventListener('loadedmetadata', function () {
+            const secs = Number.isFinite(media.duration) && media.duration > 0
+                ? Math.round(media.duration)
+                : null;
+            cleanup();
+            if (secs !== null) {
+                onDetected(secs);
+            }
+        }, { once: true });
+
+        media.addEventListener('error', cleanup, { once: true });
+        media.src = objectUrl;
+    }
+
+    function renderAudioDropzoneFile(file, durationText) {
+        if (!audioDropzoneText) return;
+        audioDropzoneText.textContent = '';
+        const label = document.createTextNode('Berkas terpilih: ');
+        const strong = document.createElement('strong');
+        const detail = durationText
+            ? `${file.name} (${formatFileSize(file.size)} · ${durationText})`
+            : `${file.name} (${formatFileSize(file.size)})`;
+        strong.textContent = detail;
+        const sep = document.createTextNode(' · ');
+        const changeLink = document.createElement('a');
+        changeLink.href = 'javascript:void(0)';
+        changeLink.className = 'rehat-dropzone__link';
+        changeLink.textContent = 'Ganti berkas';
+        audioDropzoneText.append(label, strong, sep, changeLink);
+    }
+
     function handleAudioFileSelected(file) {
         if (!file) {
             if (audioDropzoneText) {
                 audioDropzoneText.innerHTML = defaultAudioDropzoneHtml;
             }
+            if (inputDurasiAudio) {
+                inputDurasiAudio.value = '';
+            }
             return;
         }
-        if (audioDropzoneText) {
-            audioDropzoneText.textContent = '';
-            const label = document.createTextNode('Berkas terpilih: ');
-            const strong = document.createElement('strong');
-            strong.textContent = `${file.name} (${formatFileSize(file.size)})`;
-            const sep = document.createTextNode(' · ');
-            const changeLink = document.createElement('a');
-            changeLink.href = 'javascript:void(0)';
-            changeLink.className = 'rehat-dropzone__link';
-            changeLink.textContent = 'Ganti berkas';
-            audioDropzoneText.append(label, strong, sep, changeLink);
-        }
+        renderAudioDropzoneFile(file, '');
         if (inputJudulAudio && inputJudulAudio.value.trim() === '') {
             const suggested = slugToTitle(file.name);
             if (suggested) {
                 inputJudulAudio.value = suggested;
             }
         }
+        detectMediaFileDuration(file, 'audio', function (seconds) {
+            if (inputDurasiAudio) {
+                inputDurasiAudio.value = String(seconds);
+            }
+            renderAudioDropzoneFile(file, RehatMediaManager.formatTime(seconds));
+        });
+    }
+
+    if (inputVideoFile) {
+        inputVideoFile.addEventListener('change', function () {
+            const selected = this.files && this.files.length > 0 ? this.files[0] : null;
+            if (!selected) {
+                if (inputDurasiVideo) inputDurasiVideo.value = '';
+                return;
+            }
+            detectMediaFileDuration(selected, 'video', function (seconds) {
+                if (inputDurasiVideo) {
+                    inputDurasiVideo.value = String(seconds);
+                }
+            });
+        });
     }
 
     if (audioFileInput) {
@@ -706,15 +766,28 @@ document.addEventListener('DOMContentLoaded', function () {
         },
 
         pauseCurrentMedia: function () {
-            if (this.currentMedia && this.currentMedia.element) {
+            if (!this.currentMedia) return;
+
+            const oldId = this.currentMedia.id;
+            const oldType = this.currentMedia.type;
+
+            if (this.currentMedia.isYoutube && this.currentMedia.iframe) {
+                this.currentMedia.iframe.removeAttribute('src');
+                const posterWrap = document.getElementById(`videoPoster-${oldId}`);
+                const videoPlayerWrap = document.getElementById(`videoPlayer-${oldId}`);
+                if (videoPlayerWrap) videoPlayerWrap.style.display = 'none';
+                if (posterWrap) posterWrap.style.display = '';
+                this.setMediaUiStopped(oldId, oldType);
+                this.currentMedia = null;
+                return;
+            }
+
+            if (this.currentMedia.element) {
                 try {
                     this.currentMedia.element.pause();
                 } catch (e) {
                     console.warn('Error pausing media:', e);
                 }
-                const oldId = this.currentMedia.id;
-                const oldType = this.currentMedia.type;
-
                 this.setMediaUiPaused(oldId, oldType);
                 this.currentMedia = null;
             }
@@ -820,20 +893,71 @@ document.addEventListener('DOMContentLoaded', function () {
         const totalDurationText = document.getElementById(`audioTotalDuration-${mediaId}`);
         const volumeBtn = document.getElementById(`audioVolumeBtn-${mediaId}`);
 
+        const audioThumb = card.querySelector('.rehat-card__audio-thumb');
+        const cardDurationLabel = card.querySelector('.rehat-card__duration');
+
         if (!audioElement) return;
 
-        RehatMediaManager.updateSliderFill(progressSlider, 0, progressSlider?.max || 100);
-
-        audioElement.addEventListener('loadedmetadata', function () {
+        function syncAudioDurationMetadata() {
             if (audioElement.duration && !isNaN(audioElement.duration) && isFinite(audioElement.duration)) {
+                const formatted = RehatMediaManager.formatTime(audioElement.duration);
                 if (progressSlider) {
                     progressSlider.max = audioElement.duration;
                 }
                 if (totalDurationText) {
-                    totalDurationText.textContent = RehatMediaManager.formatTime(audioElement.duration);
+                    totalDurationText.textContent = formatted;
+                }
+                if (cardDurationLabel) {
+                    cardDurationLabel.textContent = `Durasi ${formatted}`;
                 }
             }
-        });
+        }
+
+        function toggleAudioPlayback(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            if (playBtn && playBtn.disabled) return;
+
+            if (!audioElement.paused) {
+                audioElement.pause();
+                RehatMediaManager.setMediaUiPaused(mediaId, 'audio');
+                RehatMediaManager.currentMedia = null;
+            } else {
+                RehatMediaManager.pauseCurrentMedia();
+
+                if (audioBar) {
+                    audioBar.style.display = 'flex';
+                }
+
+                audioElement.play().then(() => {
+                    RehatMediaManager.currentMedia = {
+                        type: 'audio',
+                        id: mediaId,
+                        element: audioElement
+                    };
+                    RehatMediaManager.setMediaUiPlaying(mediaId, 'audio');
+                }).catch(() => {
+                    RehatMediaManager.handleMediaError(mediaId, 'audio');
+                });
+            }
+        }
+
+        if (audioThumb) {
+            audioThumb.style.cursor = 'pointer';
+            audioThumb.addEventListener('click', function (e) {
+                if (e.target.closest('.rehat-play-pause-btn')) return;
+                toggleAudioPlayback(e);
+            });
+        }
+
+        RehatMediaManager.updateSliderFill(progressSlider, 0, progressSlider?.max || 100);
+
+        audioElement.addEventListener('loadedmetadata', syncAudioDurationMetadata);
+        if (audioElement.readyState >= 1) {
+            syncAudioDurationMetadata();
+        }
 
         audioElement.addEventListener('timeupdate', function () {
             if (curTimeText) {
@@ -886,36 +1010,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (playBtn) {
-            playBtn.addEventListener('click', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-
-                if (playBtn.disabled) return;
-
-                if (!audioElement.paused) {
-                    audioElement.pause();
-                    RehatMediaManager.setMediaUiPaused(mediaId, 'audio');
-                    RehatMediaManager.currentMedia = null;
-                } else {
-
-                    RehatMediaManager.pauseCurrentMedia();
-
-                    if (audioBar) {
-                        audioBar.style.display = 'flex';
-                    }
-
-                    audioElement.play().then(() => {
-                        RehatMediaManager.currentMedia = {
-                            type: 'audio',
-                            id: mediaId,
-                            element: audioElement
-                        };
-                        RehatMediaManager.setMediaUiPlaying(mediaId, 'audio');
-                    }).catch(err => {
-                        RehatMediaManager.handleMediaError(mediaId, 'audio');
-                    });
-                }
-            });
+            playBtn.addEventListener('click', toggleAudioPlayback);
         }
     });
 
@@ -924,6 +1019,7 @@ document.addEventListener('DOMContentLoaded', function () {
     videoCards.forEach(card => {
         const mediaId = card.getAttribute('data-media-id');
         const videoElement = document.getElementById(`videoElement-${mediaId}`);
+        const videoIframe = document.getElementById(`videoIframe-${mediaId}`);
         const posterWrap = document.getElementById(`videoPoster-${mediaId}`);
         const videoPlayerWrap = document.getElementById(`videoPlayer-${mediaId}`);
         const posterPlayBtn = document.getElementById(`btnPosterPlay-${mediaId}`);
@@ -933,21 +1029,86 @@ document.addEventListener('DOMContentLoaded', function () {
         const durTimeText = document.getElementById(`videoDurTime-${mediaId}`);
         const volBtn = document.getElementById(`videoVolBtn-${mediaId}`);
         const fullscreenBtn = document.getElementById(`videoFullscreenBtn-${mediaId}`);
+        const cardDurationLabel = card.querySelector('.rehat-card__duration');
+
+        if (videoIframe && !videoElement) {
+            if (posterPlayBtn) {
+                posterPlayBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+
+                    RehatMediaManager.pauseCurrentMedia();
+
+                    const embedSrc = videoIframe.getAttribute('data-embed-src') || '';
+                    if (!embedSrc) {
+                        RehatMediaManager.handleMediaError(mediaId, 'video');
+                        return;
+                    }
+
+                    videoIframe.setAttribute('src', embedSrc);
+                    if (posterWrap) posterWrap.style.display = 'none';
+                    if (videoPlayerWrap) videoPlayerWrap.style.display = 'flex';
+
+                    RehatMediaManager.currentMedia = {
+                        type: 'video',
+                        id: mediaId,
+                        isYoutube: true,
+                        iframe: videoIframe
+                    };
+                    RehatMediaManager.setMediaUiPlaying(mediaId, 'video');
+                });
+            }
+
+            if (fullscreenBtn && videoPlayerWrap) {
+                fullscreenBtn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (!document.fullscreenElement) {
+                        if (videoPlayerWrap.requestFullscreen) {
+                            videoPlayerWrap.requestFullscreen();
+                        } else if (videoPlayerWrap.webkitRequestFullscreen) {
+                            videoPlayerWrap.webkitRequestFullscreen();
+                        } else if (videoIframe.requestFullscreen) {
+                            videoIframe.requestFullscreen();
+                        }
+                    } else if (document.exitFullscreen) {
+                        document.exitFullscreen();
+                    }
+                });
+
+                document.addEventListener('fullscreenchange', function () {
+                    const icon = fullscreenBtn.querySelector('.material-icons-round');
+                    if (!icon) return;
+                    const isThisFullscreen = document.fullscreenElement === videoPlayerWrap ||
+                        document.fullscreenElement === videoIframe;
+                    icon.textContent = isThisFullscreen ? 'fullscreen_exit' : 'fullscreen';
+                });
+            }
+            return;
+        }
 
         if (!videoElement) return;
 
         RehatMediaManager.updateSliderFill(progressSlider, 0, progressSlider?.max || 100);
 
-        videoElement.addEventListener('loadedmetadata', function () {
+        function syncVideoDurationMetadata() {
             if (videoElement.duration && !isNaN(videoElement.duration) && isFinite(videoElement.duration)) {
+                const formatted = RehatMediaManager.formatTime(videoElement.duration);
                 if (progressSlider) {
                     progressSlider.max = videoElement.duration;
                 }
                 if (durTimeText) {
-                    durTimeText.textContent = RehatMediaManager.formatTime(videoElement.duration);
+                    durTimeText.textContent = formatted;
+                }
+                if (cardDurationLabel) {
+                    cardDurationLabel.textContent = `Durasi ${formatted}`;
                 }
             }
-        });
+        }
+
+        videoElement.addEventListener('loadedmetadata', syncVideoDurationMetadata);
+        if (videoElement.readyState >= 1) {
+            syncVideoDurationMetadata();
+        }
 
         videoElement.addEventListener('timeupdate', function () {
             if (curTimeText) {
