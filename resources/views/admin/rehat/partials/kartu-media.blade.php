@@ -45,7 +45,14 @@
             ])
 
         @else
-
+            @php $artikelUrl = $item['media_url'] ?? ($item['url_sumber'] ?? ''); @endphp
+            @if($artikelUrl !== '')
+                <a href="{{ $artikelUrl }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   title="Buka artikel: {{ $item['judul'] }}"
+                   style="display: block; width: 100%; height: 100%;">
+            @endif
             @if($thumbnailUrl !== '')
                 <img src="{{ $thumbnailUrl }}"
                      alt="{{ $item['judul'] }}"
@@ -55,11 +62,25 @@
             @else
                 <div class="rehat-card__thumb-placeholder"></div>
             @endif
+            @if($artikelUrl !== '')
+                </a>
+            @endif
         @endif
     </div>
 
     <div class="rehat-card__content">
-        <h3 class="rehat-card__title" title="{{ $item['judul'] }}">{{ $item['judul'] }}</h3>
+        @if($tipe === 'artikel' && !empty($item['media_url'] ?? ($item['url_sumber'] ?? '')))
+            <h3 class="rehat-card__title" title="{{ $item['judul'] }}">
+                <a href="{{ $item['media_url'] ?? $item['url_sumber'] }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   style="color: inherit; text-decoration: none;">
+                    {{ $item['judul'] }}
+                </a>
+            </h3>
+        @else
+            <h3 class="rehat-card__title" title="{{ $item['judul'] }}">{{ $item['judul'] }}</h3>
+        @endif
         <p class="rehat-card__desc">{{ $item['deskripsi'] }}</p>
 
         @if(!empty($kategoriTags))
@@ -90,6 +111,15 @@
             @endif
             @if(isset($item['baca']))
                 <span class="rehat-card__views">{{ $item['baca'] }}</span>
+            @endif
+            @if($tipe === 'artikel' && !empty($item['media_url'] ?? ($item['url_sumber'] ?? '')))
+                <a href="{{ $item['media_url'] ?? $item['url_sumber'] }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   style="display: inline-flex; align-items: center; gap: 4px; color: #76061C; font-weight: 700; text-decoration: none;">
+                    <span class="material-icons-round" style="font-size: 14px;">open_in_new</span>
+                    <span>Buka Artikel</span>
+                </a>
             @endif
             @if(isset($item['diputar']))
                 <span class="rehat-card__views">{{ $item['diputar'] }}</span>

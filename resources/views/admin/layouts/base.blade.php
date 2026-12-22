@@ -40,9 +40,21 @@
             </div>
 
             <div class="app-header__actions">
+                @php
+                    $topbarAdmin = session('admin_id')
+                        ? \App\Models\Pengguna::select(['id_user', 'nama', 'foto_profil'])->find(session('admin_id'))
+                        : null;
+                    $topbarNama = $topbarAdmin?->nama ?: (session('admin_nama') ?: 'Admin');
+                    $topbarFotoPath = $topbarAdmin?->foto_profil ?: session('admin_foto');
+                    $topbarFoto = $topbarFotoPath
+                        ? (\Illuminate\Support\Str::startsWith($topbarFotoPath, ['http://', 'https://'])
+                            ? $topbarFotoPath
+                            : asset(ltrim($topbarFotoPath, '/')))
+                        : asset('images/admin/default-avatar.svg');
+                @endphp
                 <a href="{{ route('admin.profile') }}" class="topbar-profile" title="Profil Admin">
-                    <span class="topbar-profile__name">{{ in_array(session('admin_nama'), ['admin@gmail.com', 'Admin CURHATIN', null, '']) ? 'Theo James' : session('admin_nama') }}</span>
-                    <img src="{{ session('admin_foto', asset('images/admin/theo-james.png')) }}" alt="Theo James" class="topbar-profile__img">
+                    <span class="topbar-profile__name">{{ $topbarNama }}</span>
+                    <img src="{{ $topbarFoto }}" alt="{{ $topbarNama }}" class="topbar-profile__img">
                 </a>
                 <button class="topbar-hamburger" id="hamburgerBtn" aria-label="Toggle menu">
                     <span class="material-icons-round">menu</span>
