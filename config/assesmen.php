@@ -71,7 +71,7 @@ return [
         'jurusan' => 'Teknik Informatika',
         'prodi' => [
             'trpl' => [
-                'nama'    => 'TRPL',
+                'nama'    => 'Teknologi Rekayasa Perangkat Lunak',
                 'lengkap' => 'Teknologi Rekayasa Perangkat Lunak (TRPL)',
                 'alias'   => ['trpl', 'teknologi rekayasa perangkat lunak'],
             ],
@@ -86,13 +86,12 @@ return [
                 'alias'   => ['teknik informatika'],
             ],
             'TRM' => [
-                'nama'    => 'TRM',
+                'nama'    => 'Teknologi Rekayasa Multimedia',
                 'lengkap' => 'Teknologi Rekayasa Multimedia (TRM)',
-                'alias'   => ['trm', 'teknologi rekayasa multimedia'],
                 'alias'   => ['trm', 'teknologi rekayasa multimedia'],
             ],
             'RKS' => [
-                'nama'    => 'RKS',
+                'nama'    => 'Rekayasa Keamanan Siber',
                 'lengkap' => 'Rekayasa Keamanan Siber (RKS)',
                 'alias'   => ['rks', 'rekayasa keamanan siber'],
             ],
