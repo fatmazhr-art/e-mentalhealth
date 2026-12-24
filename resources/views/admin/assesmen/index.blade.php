@@ -1,6 +1,6 @@
 @extends('admin.layouts.base')
 
-{{-- 
+{{--
     KEAMANAN & PRIVASI:
     // TODO: Halaman ini menampilkan data kesehatan mental mahasiswa yang bersifat rahasia.
     // TODO: Akses wajib dibatasi hanya untuk admin atau psikolog kampus yang berwenang (Role-Based Access Control / Permission).
@@ -48,7 +48,7 @@
             </p>
         </div>
         <div class="assesmen-header-right">
-            {{-- 
+            {{--
                 // Form tambah soal interaktif modal
             --}}
             <button type="button" class="btn-tambah-soal" id="btnTambahSoalTarget" onclick="openTambahSoalModal()">
@@ -60,27 +60,21 @@
 
     <!-- 2. Kartu Total Responden Lebar Penuh -->
     <div class="total-responden-card">
-        <div class="total-responden-card__label">TOTA RESPONDEN</div>
-        <div class="total-responden-card__value">
-            @if($tab === 'konfigurasi')
-                19 JUTA
-            @else
-                {{ $totalRespondenFormatted ?? '1.136' }}
-            @endif
-        </div>
+        <div class="total-responden-card__label">TOTAL RESPONDEN</div>
+<div class="total-responden-card__value">{{ $totalRespondenFormatted }}</div>
     </div>
 
     <!-- 3. Navigasi Tab (Daftar Riwayat Asesmen vs Konfigurasi Soal) -->
     <div class="assesmen-tabs-bar" role="tablist">
-        <a href="{{ route('admin.assesmen.index', ['tab' => 'riwayat']) }}" 
-           class="assesmen-tab-item {{ $tab === 'riwayat' ? 'is-active' : '' }}" 
-           role="tab" 
+        <a href="{{ route('admin.assesmen.index', ['tab' => 'riwayat']) }}"
+           class="assesmen-tab-item {{ $tab === 'riwayat' ? 'is-active' : '' }}"
+           role="tab"
            aria-selected="{{ $tab === 'riwayat' ? 'true' : 'false' }}">
             Daftar Riwayat Asesmen
         </a>
-        <a href="{{ route('admin.assesmen.index', ['tab' => 'konfigurasi']) }}" 
-           class="assesmen-tab-item {{ $tab === 'konfigurasi' ? 'is-active' : '' }}" 
-           role="tab" 
+        <a href="{{ route('admin.assesmen.index', ['tab' => 'konfigurasi']) }}"
+           class="assesmen-tab-item {{ $tab === 'konfigurasi' ? 'is-active' : '' }}"
+           role="tab"
            aria-selected="{{ $tab === 'konfigurasi' ? 'true' : 'false' }}">
             Konfigurasi Soal
         </a>
