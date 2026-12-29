@@ -7,8 +7,14 @@ return new class extends Migration
 {
     public function up(): void
     {
+                // SQLite (testing): view dibuat oleh migration 2026_12_25_182709
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
+        DB::statement('DROP VIEW IF EXISTS view_hasil_assesmen_ringkas');
         DB::statement("
-            CREATE OR REPLACE VIEW view_hasil_assesmen_ringkas AS
+            CREATE VIEW view_hasil_assesmen_ringkas AS
             SELECT
                 ha.id_sesi,
                 p.nama_anonim,

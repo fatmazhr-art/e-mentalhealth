@@ -16,30 +16,38 @@ return new class extends Migration
         });
 
         // Salin jurusan dan prodi dari profil untuk data asesmen lama.
-        DB::statement("
-            UPDATE hasil_assesmen ha
-            LEFT JOIN pengguna p ON p.id_user = ha.id_user
-            SET
-                ha.jurusan = p.jurusan,
-                ha.prodi = p.prodi,
-                ha.anonim = CASE
-                    WHEN ha.id_user IS NULL THEN 1
-                    ELSE 0
-                END
-        ");
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement("
+                UPDATE hasil_assesmen SET
+                    jurusan = (SELECT p.jurusan FROM pengguna p WHERE p.id_user = hasil_assesmen.id_user),
+                    prodi = (SELECT p.prodi FROM pengguna p WHERE p.id_user = hasil_assesmen.id_user),
+                    anonim = CASE WHEN id_user IS NULL THEN 1 ELSE 0 END
+            ");
+        } else {
+            DB::statement("
+                UPDATE hasil_assesmen ha
+                LEFT JOIN pengguna p ON p.id_user = ha.id_user
+                SET
+                    ha.jurusan = p.jurusan,
+                    ha.prodi = p.prodi,
+                    ha.anonim = CASE
+                        WHEN ha.id_user IS NULL THEN 1
+                        ELSE 0
+                    END
+            ");
+        }
 
-        // Perbarui view ringkasan agar anonim login tetap memiliki
-        // snapshot jurusan dan prodi, tetapi nama tetap disamarkan.
+        $label = $this->label();
+
         DB::statement('DROP VIEW IF EXISTS view_hasil_assesmen_ringkas');
-
         DB::statement("
             CREATE VIEW view_hasil_assesmen_ringkas AS
             SELECT
                 ha.id_sesi,
                 CASE
                     WHEN ha.anonim = 1 OR ha.id_user IS NULL
-                    THEN CONCAT('Anonim ', ha.id_sesi)
-                    ELSE COALESCE(p.nama_anonim, CONCAT('Anonim ', ha.id_sesi))
+                    THEN {$label}
+                    ELSE COALESCE(p.nama_anonim, {$label})
                 END AS nama_anonim,
                 (ha.anonim = 1 OR ha.id_user IS NULL) AS anonim,
                 COALESCE(ha.prodi, p.prodi) AS prodi,
@@ -68,11 +76,14 @@ return new class extends Migration
         });
 
         // Pulihkan definisi view sebelumnya.
+        $label = $this->label();
+
+        DB::statement('DROP VIEW IF EXISTS view_hasil_assesmen_ringkas');
         DB::statement("
             CREATE VIEW view_hasil_assesmen_ringkas AS
             SELECT
                 ha.id_sesi,
-                COALESCE(p.nama_anonim, CONCAT('Anonim ', ha.id_sesi)) AS nama_anonim,
+                COALESCE(p.nama_anonim, {$label}) AS nama_anonim,
                 (ha.id_user IS NULL) AS anonim,
                 p.prodi,
                 p.jurusan,
@@ -89,5 +100,13 @@ return new class extends Migration
             FROM hasil_assesmen ha
             LEFT JOIN pengguna p ON p.id_user = ha.id_user
         ");
+    }
+
+    // SQLite lama tidak mengenal CONCAT, jadi pakai operator ||
+    private function label(): string
+    {
+        return DB::getDriverName() === 'sqlite'
+            ? "'Anonim ' || ha.id_sesi"
+            : "CONCAT('Anonim ', ha.id_sesi)";
     }
 };

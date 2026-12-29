@@ -3,17 +3,23 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-/*
- */
 return new class extends Migration
 {
     public function up(): void
     {
+                // SQLite (testing): view dibuat oleh migration 2026_12_25_182709
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
+        $label = $this->label();
+
+        DB::statement('DROP VIEW IF EXISTS view_hasil_assesmen_ringkas');
         DB::statement("
-            CREATE OR REPLACE VIEW view_hasil_assesmen_ringkas AS
+            CREATE VIEW view_hasil_assesmen_ringkas AS
             SELECT
                 ha.id_sesi,
-                COALESCE(p.nama_anonim, CONCAT('Anonim ', ha.id_sesi)) AS nama_anonim,
+                COALESCE(p.nama_anonim, {$label}) AS nama_anonim,
                 (ha.id_user IS NULL) AS anonim,
                 p.prodi,
                 p.jurusan,
@@ -35,8 +41,9 @@ return new class extends Migration
     public function down(): void
     {
         // kembali ke definisi view lama
+        DB::statement('DROP VIEW IF EXISTS view_hasil_assesmen_ringkas');
         DB::statement("
-            CREATE OR REPLACE VIEW view_hasil_assesmen_ringkas AS
+            CREATE VIEW view_hasil_assesmen_ringkas AS
             SELECT
                 ha.id_sesi,
                 p.nama_anonim,
@@ -49,5 +56,13 @@ return new class extends Migration
             FROM hasil_assesmen ha
             JOIN pengguna p ON p.id_user = ha.id_user
         ");
+    }
+
+    // SQLite lama tidak mengenal CONCAT, jadi pakai operator ||
+    private function label(): string
+    {
+        return DB::getDriverName() === 'sqlite'
+            ? "'Anonim ' || ha.id_sesi"
+            : "CONCAT('Anonim ', ha.id_sesi)";
     }
 };
