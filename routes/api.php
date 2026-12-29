@@ -22,3 +22,4 @@ Route::prefix('v1')->group(function () {
         require $file;
     }
 });
+

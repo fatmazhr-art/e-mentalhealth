@@ -19,5 +19,6 @@ class HasilAssesmen extends Model
         'tanggal'           => 'datetime',
         'token_kadaluarsa'  => 'datetime',
         'penyebab_diisi_at' => 'datetime',
+        'anonim'            => 'boolean',
     ];
 }

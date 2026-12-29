@@ -60,7 +60,7 @@ class DashboardService
     {
         $dasar    = $this->dasar();
         $skrining = (clone $dasar)->count();
-        $anonim   = (clone $dasar)->whereNull('h.id_user')->count();
+        $anonim = (clone $dasar)->where('h.anonim', true)->count();
 
         return [
             'jurusan'       => config('assesmen.dashboard.jurusan'),
@@ -233,13 +233,38 @@ class DashboardService
         $ini  = $terindikasi()->where('h.tanggal', '>=', $mulaiIni)->count();
         $lalu = $terindikasi()->where('h.tanggal', '>=', $mulaiLalu)->where('h.tanggal', '<', $mulaiIni)->count();
 
-        $top = $terindikasi()
-            ->where('h.tanggal', '>=', $mulaiIni)
-            ->whereNotNull('h.kategori_penyebab')
-            ->selectRaw('h.kategori_penyebab as kode, COUNT(*) as n')
-            ->groupBy('kode')->orderByDesc('n')->orderBy('kode')
-            ->first();
-        $penyebab = $top ? $this->labelPenyebab($top->kode) : null;
+    $hasilPenyebab = $terindikasi()
+        ->where('h.tanggal', '>=', $mulaiIni)
+        ->whereNotNull('h.kategori_penyebab')
+        ->where('h.kategori_penyebab', '<>', '')
+        ->select('h.kategori_penyebab')
+        ->get();
+
+    $jumlahPenyebab = [];
+
+    foreach ($hasilPenyebab as $item) {
+        foreach ($this->daftarKodePenyebab($item->kategori_penyebab) as $kode) {
+            $jumlahPenyebab[$kode] = ($jumlahPenyebab[$kode] ?? 0) + 1;
+        }
+    }
+
+    if ($jumlahPenyebab !== []) {
+        $maks = max($jumlahPenyebab);
+
+        $kandidat = array_keys(array_filter(
+            $jumlahPenyebab,
+            fn ($jumlah) => $jumlah === $maks
+        ));
+
+        sort($kandidat, SORT_STRING);
+        $kodeTeratas = $kandidat[0];
+    } else {
+        $kodeTeratas = null;
+    }
+
+    $penyebab = $kodeTeratas !== null
+        ? $this->labelPenyebab($kodeTeratas)
+        : null;
 
         if ($ini === 0 && $lalu === 0) {
             return ['nilai' => '-', 'penyebab' => null, 'arah' => 'netral'];
@@ -278,31 +303,49 @@ class DashboardService
         return ['teks' => 'Terkendali', 'kelas' => 'terkendali'];
     }
 
-    /** Persentase penyebab utama (kategori_penyebab) di antara hasil yang sudah mengisi soal penyebab. */
+
+    /** Persentase kontribusi kategori penyebab utama. Satu hasil dapat masuk beberapa kategori jika seri. */
     private function penyebabUtama(Builder $q): array
     {
-        $baris = (clone $q)
+        $hasil = (clone $q)
             ->whereNotNull('h.kategori_penyebab')
-            ->selectRaw('h.kategori_penyebab as kode, COUNT(*) as n')
-            ->groupBy('kode')
-            ->pluck('n', 'kode')
-            ->all();
+            ->where('h.kategori_penyebab', '<>', '')
+            ->select('h.kategori_penyebab')
+            ->get();
 
-        arsort($baris);
-        $persen = self::persenBulat($baris);
+        $baris = [];
 
+        foreach ($hasil as $item) {
+            foreach ($this->daftarKodePenyebab($item->kategori_penyebab) as $kode) {
+                $baris[$kode] = ($baris[$kode] ?? 0) + 1;
+            }
+        }
+
+        uksort($baris, function ($a, $b) use ($baris) {
+            return ($baris[$b] <=> $baris[$a])
+                ?: strcmp($a, $b);
+        });
+
+        $totalHasil = $hasil->count();
         $daftar = [];
+
         foreach ($baris as $kode => $n) {
             $daftar[] = [
                 'kode'   => $kode,
                 'label'  => $this->labelPenyebab($kode),
                 'jumlah' => (int) $n,
-                'persen' => $persen[$kode],
+                'persen' => $totalHasil > 0
+                    ? (int) round($n / $totalHasil * 100)
+                    : 0,
             ];
         }
 
-        return ['total' => array_sum($baris), 'daftar' => $daftar];
+        return [
+            'total' => $totalHasil,
+            'daftar' => $daftar,
+        ];
     }
+
 
     /** Label kartu "Rata - rata": subskala dengan kategori rata-rata tertinggi. */
     private function labelRataRata(): string
@@ -334,10 +377,15 @@ class DashboardService
     /** hasil_assesmen (h) + pengguna (p); anonim tetap ikut (LEFT JOIN). Opsional: batasi ke satu prodi. */
     private function dasar(?array $prodi = null): Builder
     {
-        $q = DB::table('hasil_assesmen as h')->leftJoin('pengguna as p', 'p.id_user', '=', 'h.id_user');
+        $q = DB::table('hasil_assesmen as h')
+            ->leftJoin('pengguna as p', 'p.id_user', '=', 'h.id_user')
+            // Dashboard hanya menghitung mahasiswa yang memiliki akun.
+            ->whereNotNull('h.id_user')
+            // Hanya Jurusan Teknik Informatika.
+            ->where('h.jurusan', config('assesmen.dashboard.jurusan'));
 
         if ($prodi !== null) {
-            $q->whereIn(DB::raw('LOWER(p.prodi)'), $prodi['alias']);
+            $q->whereIn(DB::raw('LOWER(TRIM(h.prodi))'), $prodi['alias']);
         }
 
         return $q;
@@ -351,14 +399,18 @@ class DashboardService
     /** Jumlah mahasiswa terdaftar (role user) pada satu prodi, atau seluruh prodi dashboard jika null. */
     private function hitungPengguna(?array $prodi): int
     {
-        $alias = $prodi !== null
-            ? $prodi['alias']
-            : array_merge(...array_column($this->daftarProdi(), 'alias'));
-
-        return DB::table('pengguna')
+        $q = DB::table('pengguna')
             ->where('role', 'user')
-            ->whereIn(DB::raw('LOWER(prodi)'), $alias)
-            ->count();
+            ->where('jurusan', config('assesmen.dashboard.jurusan'));
+
+        if ($prodi !== null) {
+            $q->whereIn(
+                DB::raw('LOWER(TRIM(prodi))'),
+                $prodi['alias']
+            );
+        }
+
+        return $q->count();
     }
 
     private function subDariSlug(string $slug): ?string
@@ -406,6 +458,30 @@ class DashboardService
     private function labelPenyebab(string $kode): string
     {
         return config('assesmen.label_penyebab')[$kode] ?? Str::headline($kode);
+    }
+
+    /**
+     * Membaca kategori penyebab dari format lama maupun JSON array.
+     *
+     * @return array<int,string>
+     */
+    private function daftarKodePenyebab(?string $nilai): array
+    {
+        if ($nilai === null || $nilai === '') {
+            return [];
+        }
+
+        $decode = json_decode($nilai, true);
+
+        if (is_array($decode)) {
+            return array_values(array_unique(array_filter(
+                $decode,
+                fn ($kode) => is_string($kode) && $kode !== ''
+            )));
+        }
+
+        // Kompatibilitas data lama yang hanya menyimpan satu kode.
+        return [$nilai];
     }
 
     /**

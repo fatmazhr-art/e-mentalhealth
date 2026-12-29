@@ -12,8 +12,11 @@ class ForumPostResource extends JsonResource
         $namaAnonim = $this->user?->nama_anonim;
 
         return [
-            'id_post'        => $this->id_post,
+            'id_post'  => $this->id_post,
+            'id_induk' => $this->id_induk,
+            'is_mine'  => (int) $this->id_user === (int) $request->user()?->id_user,
             'judul'          => $this->judul,
+            'izinkan_komentar' => (bool) $this->izinkan_komentar,
             'isi_pesan'      => $this->isi_pesan,
             'kategori'       => $this->kategori,
             'komunitas'      => $this->whenLoaded('komunitas', fn () => $this->komunitas

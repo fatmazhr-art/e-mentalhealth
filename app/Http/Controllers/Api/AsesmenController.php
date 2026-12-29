@@ -8,6 +8,7 @@ use App\Models\HasilAssesmen;
 use App\Services\AssesmenService;
 use App\Services\PenyebabService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use RuntimeException;
 
 class AsesmenController extends Controller
@@ -34,14 +35,46 @@ class AsesmenController extends Controller
         }
     }
 
+
     /** POST /assessments (terbuka, tanpa login; pengguna login dikenali lewat token Sanctum) */
     public function simpan(Request $request)
     {
-        $request->validate([
+        // Cek token Sanctum secara manual karena route ini terbuka.
+        $pengguna = $request->user('sanctum');
+
+        if ($pengguna && $pengguna->role !== 'user') {
+            return $this->error('Hanya mahasiswa yang dapat mengisi asesmen.', null, 403);
+        }
+
+        // Aturan dasar untuk semua pengisi.
+        $aturan = [
             'jawaban'           => 'required|array|size:21',
             'jawaban.*.id_soal' => 'required|integer|distinct',
             'jawaban.*.nilai'   => 'required|integer|between:0,3',
-        ], [
+        ];
+
+        // Mahasiswa login hanya mengirim pilihan anonim.
+        if ($pengguna) {
+            $aturan['anonim'] = 'sometimes|boolean';
+        } else {
+            // Guest boleh mengisi prodi, tetapi tidak wajib.
+            // Jika diisi, prodi harus berasal dari daftar resmi kampus.
+            $daftarJurusanProdi = config('kampus.jurusan_prodi', []);
+            $semuaProdi = [];
+
+            foreach ($daftarJurusanProdi as $daftarProdi) {
+                $semuaProdi = array_merge($semuaProdi, $daftarProdi);
+            }
+
+            $aturan['prodi'] = [
+                'sometimes',
+                'nullable',
+                'string',
+                Rule::in($semuaProdi),
+            ];
+        }
+
+        $validated = $request->validate($aturan, [
             'jawaban.required'           => 'Jawaban wajib diisi.',
             'jawaban.array'              => 'Format jawaban tidak valid.',
             'jawaban.size'               => 'Semua 21 pertanyaan wajib dijawab.',
@@ -53,22 +86,20 @@ class AsesmenController extends Controller
             'jawaban.*.nilai.between'    => 'Nilai jawaban harus antara 0 dan 3.',
         ]);
 
-        // route ini tidak memakai auth:sanctum, jadi cek manual apakah ada token yang valid
-        $pengguna = $request->user('sanctum');
-
-        if ($pengguna && $pengguna->role !== 'user') {
-            return $this->error('Hanya mahasiswa yang dapat mengisi asesmen.', null, 403);
-        }
-
         try {
-            $data = $this->service->simpan($request->input('jawaban'), $pengguna);
+            $data = $this->service->simpan(
+                $validated['jawaban'],
+                $pengguna,
+                (bool) ($validated['anonim'] ?? false),
+                $validated['jurusan'] ?? null,
+                $validated['prodi'] ?? null
+            );
         } catch (RuntimeException $e) {
             report($e);
 
             return $this->error('Soal asesmen belum siap. Silakan hubungi admin.', null, 500);
         }
 
-        // 201 = dibuat. Jika trait ApiResponse punya parameter status, pakai itu sebagai gantinya.
         return $this->success($data, 'Asesmen tersimpan')->setStatusCode(201);
     }
 

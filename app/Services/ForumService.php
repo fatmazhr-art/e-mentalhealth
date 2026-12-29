@@ -11,6 +11,7 @@ use App\Models\SanksiPengguna;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use App\Helpers\AuditLogger;
 
 class ForumService
 {
@@ -29,7 +30,8 @@ class ForumService
             'id_user'       => $user->id_user,
             'id_induk'      => null,
             'id_komunitas'  => $data['id_komunitas'],
-            'judul'         => $data['judul'],
+            'judul' => $data['judul'] ?? null,
+            'izinkan_komentar' => $data['izinkan_komentar'] ?? true,
             'isi_pesan'     => $data['isi_pesan'],
             'kategori'      => $data['kategori'],
             'jumlah_like'   => 0,
@@ -40,30 +42,52 @@ class ForumService
         return $this->muatDetailPost($post, $user->id_user);
     }
 
+
     /**
-     * Buat balasan untuk postingan utama yang berstatus aktif.
+     * Buat balasan untuk postingan, komentar, atau balasan lainnya.
      */
     public function buatBalasan(Pengguna $user, int $idPostInduk, array $data): ForumDiskusiAnonim
     {
         $this->pastikanTidakBersanksi($user->id_user);
 
-        $postInduk = ForumDiskusiAnonim::query()
+        // Cari komentar atau postingan yang akan dibalas.
+        $induk = ForumDiskusiAnonim::query()
             ->where('id_post', $idPostInduk)
-            ->whereNull('id_induk')
             ->where('status', 'aktif')
             ->first();
 
-        if (! $postInduk) {
-            throw new ForumException('Postingan tidak ditemukan atau sudah tidak aktif.', 404);
+        if (!$induk) {
+            throw new ForumException('Komentar atau postingan tidak ditemukan.', 404);
+        }
+
+        // Telusuri sampai menemukan postingan utama.
+        $postUtama = $induk;
+
+        while ($postUtama->id_induk !== null) {
+            $postUtama = ForumDiskusiAnonim::query()
+                ->where('id_post', $postUtama->id_induk)
+                ->where('status', 'aktif')
+                ->first();
+
+            if (!$postUtama) {
+                throw new ForumException(
+                    'Postingan utama tidak ditemukan atau sudah tidak aktif.',
+                    404
+                );
+            }
+        }
+
+        if (!$postUtama->izinkan_komentar) {
+            throw new ForumException('Postingan ini tidak mengizinkan komentar.', 403);
         }
 
         $balasan = ForumDiskusiAnonim::create([
             'id_user'       => $user->id_user,
-            'id_induk'      => $postInduk->id_post,
-            'id_komunitas'  => $postInduk->id_komunitas,
+            'id_induk'      => $induk->id_post,
+            'id_komunitas'  => $postUtama->id_komunitas,
             'judul'         => null,
             'isi_pesan'     => $data['isi_pesan'],
-            'kategori'      => $postInduk->kategori,
+            'kategori'      => $postUtama->kategori,
             'jumlah_like'   => 0,
             'tanggal_waktu' => now(),
             'status'        => 'aktif',
@@ -490,57 +514,146 @@ class ForumService
                 ]);
             }
 
+            AuditLogger::log(
+                'admin:' . $idAdmin,
+                'FORUM_DELETE_CONTENT',
+                'forum_post:' . $post->id_post,
+                'success',
+                [
+                    'id_admin' => $idAdmin,
+                    'id_post'  => $post->id_post,
+                    'alasan'   => $alasan,
+                ]
+            );
+
             return $post;
+
+        });
+    }
+
+    /**
+    * Pengguna menghapus konten miliknya sendiri.
+    */
+    public function hapusKontenSendiri(
+        Pengguna $user,
+        int $idPost
+    ): ForumDiskusiAnonim {
+        return DB::transaction(function () use ($user, $idPost) {
+            $post = ForumDiskusiAnonim::query()
+                ->where('id_post', $idPost)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $post) {
+                throw new ForumException('Konten tidak ditemukan.', 404);
+            }
+
+            if ((int) $post->id_user !== (int) $user->id_user) {
+                throw new ForumException(
+                    'Anda hanya dapat menghapus konten milik sendiri.',
+                    403
+                );
+            }
+
+            if ($post->status === 'dihapus') {
+                throw new ForumException('Konten ini sudah dihapus.', 422);
+            }
+
+            $post->update([
+                'status'       => 'dihapus',
+                'dihapus_pada' => now(),
+            ]);
+
+            AuditLogger::log(
+                'user:' . $user->id_user,
+                'FORUM_DELETE_OWN_CONTENT',
+                'forum_post:' . $post->id_post,
+                'success',
+                [
+                    'id_user' => $user->id_user,
+                    'id_post' => $post->id_post,
+                ]
+            );
+
+            return $post->fresh();
         });
     }
 
     /**
      * Pulihkan konten forum yang berstatus 'dihapus' menjadi 'aktif'.
      */
-    public function pulihkanKonten(int $idPost): ForumDiskusiAnonim
+    public function pulihkanKonten(int $idPost, int $idAdmin): ForumDiskusiAnonim
     {
-        $post = ForumDiskusiAnonim::find($idPost);
+        return DB::transaction(function () use ($idPost, $idAdmin) {
+            $post = ForumDiskusiAnonim::find($idPost);
 
-        if (! $post) {
-            throw new ForumException('Konten tidak ditemukan.', 404);
-        }
+            if (! $post) {
+                throw new ForumException('Konten tidak ditemukan.', 404);
+            }
 
-        if ($post->status !== 'dihapus') {
-            throw new ForumException('Konten ini tidak dalam status dihapus.', 422);
-        }
+            if ($post->status !== 'dihapus') {
+                throw new ForumException('Konten ini tidak dalam status dihapus.', 422);
+            }
 
-        $post->update([
-            'status'       => 'aktif',
-            'dihapus_pada' => null,
-        ]);
+            $post->update([
+                'status'       => 'aktif',
+                'dihapus_pada' => null,
+            ]);
 
-        return $post;
+            AuditLogger::log(
+                'admin:' . $idAdmin,
+                'FORUM_RESTORE_CONTENT',
+                'forum_post:' . $post->id_post,
+                'success',
+                [
+                    'id_admin' => $idAdmin,
+                    'id_post'  => $post->id_post,
+                ]
+            );
+
+            return $post;
+        });
     }
+
 
     /**
      * Tandai seluruh laporan 'menunggu' pada konten tertentu sebagai 'ditindak'.
      */
     public function tindakLaporan(int $idPost, int $idAdmin): int
     {
-        $post = ForumDiskusiAnonim::find($idPost);
+        return DB::transaction(function () use ($idPost, $idAdmin) {
+            $post = ForumDiskusiAnonim::find($idPost);
 
-        if (! $post) {
-            throw new ForumException('Konten tidak ditemukan.', 404);
-        }
+            if (! $post) {
+                throw new ForumException('Konten tidak ditemukan.', 404);
+            }
 
-        $updated = LaporanForum::where('id_post', $idPost)
-            ->where('status', 'menunggu')
-            ->update([
-                'status'        => 'ditindak',
-                'id_penindak'   => $idAdmin,
-                'ditindak_pada' => now(),
-            ]);
+            $updated = LaporanForum::where('id_post', $idPost)
+                ->where('status', 'menunggu')
+                ->update([
+                    'status'        => 'ditindak',
+                    'id_penindak'   => $idAdmin,
+                    'ditindak_pada' => now(),
+                ]);
 
-        if ($updated === 0) {
-            throw new ForumException('Tidak ada laporan berstatus menunggu untuk konten ini.', 422);
-        }
+            if ($updated === 0) {
+                throw new ForumException('Tidak ada laporan berstatus menunggu untuk konten ini.', 422);
+            }
 
-        return $updated;
+            AuditLogger::log(
+                'admin:' . $idAdmin,
+                'FORUM_REPORT_ACTION',
+                'forum_post:' . $post->id_post,
+                'success',
+                [
+                    'id_admin'        => $idAdmin,
+                    'id_post'         => $post->id_post,
+                    'jumlah_laporan'  => $updated,
+                ]
+            );
+
+            return $updated;
+        });
     }
 
     /**
@@ -548,25 +661,39 @@ class ForumService
      */
     public function tolakLaporan(int $idPost, int $idAdmin): int
     {
-        $post = ForumDiskusiAnonim::find($idPost);
+        return DB::transaction(function () use ($idPost, $idAdmin) {
+            $post = ForumDiskusiAnonim::find($idPost);
 
-        if (! $post) {
-            throw new ForumException('Konten tidak ditemukan.', 404);
-        }
+            if (! $post) {
+                throw new ForumException('Konten tidak ditemukan.', 404);
+            }
 
-        $updated = LaporanForum::where('id_post', $idPost)
-            ->where('status', 'menunggu')
-            ->update([
-                'status'        => 'ditolak',
-                'id_penindak'   => $idAdmin,
-                'ditindak_pada' => now(),
-            ]);
+            $updated = LaporanForum::where('id_post', $idPost)
+                ->where('status', 'menunggu')
+                ->update([
+                    'status'        => 'ditolak',
+                    'id_penindak'   => $idAdmin,
+                    'ditindak_pada' => now(),
+                ]);
 
-        if ($updated === 0) {
-            throw new ForumException('Tidak ada laporan berstatus menunggu untuk konten ini.', 422);
-        }
+            if ($updated === 0) {
+                throw new ForumException('Tidak ada laporan berstatus menunggu untuk konten ini.', 422);
+            }
 
-        return $updated;
+            AuditLogger::log(
+                'admin:' . $idAdmin,
+                'FORUM_REPORT_REJECT',
+                'forum_post:' . $post->id_post,
+                'success',
+                [
+                    'id_admin'       => $idAdmin,
+                    'id_post'        => $post->id_post,
+                    'jumlah_laporan' => $updated,
+                ]
+            );
+
+            return $updated;
+        });
     }
 
     protected function pastikanTidakBersanksi(int $idUser): void

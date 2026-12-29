@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
-use App\Models\JadwalSesi;
+use App\Models\TemplateSesi;
 use App\Models\KetersediaanKonselor;
 use App\Models\SesiKonsultasi;
 use Carbon\Carbon;
@@ -15,39 +15,97 @@ class ScheduleController extends Controller
 
     public function index()
     {
-        $jadwal = JadwalSesi::whereDate('tanggal', '>=', today())
-            ->orderBy('tanggal')->orderBy('jam_mulai')->get()
-            ->filter(fn ($j) => Carbon::parse($j->tanggal . ' ' . $j->jam_mulai)->isFuture());
+        // Rentang minggu berjalan: Senin sampai Minggu.
+        $awalMinggu = today()->startOfWeek(Carbon::MONDAY);
+        $akhirMinggu = today()->endOfWeek(Carbon::SUNDAY);
 
-        $ids = $jadwal->pluck('id_jadwal');
+        // Ambil semua template sesi yang masih aktif dari admin.
+        $templateSesi = TemplateSesi::where('aktif', true)
+            ->orderBy('jam_mulai')
+            ->get();
 
-        $aktif = KetersediaanKonselor::where('aktif', true)->whereIn('id_jadwal', $ids)
-            ->with('konselor:id_user,nama,foto_profil')->get()->groupBy('id_jadwal');
+        // Ambil konselor yang mengaktifkan template sesi.
+        $ketersediaan = KetersediaanKonselor::where('aktif', true)
+            ->whereIn('id_template_sesi', $templateSesi->pluck('id_template_sesi'))
+            ->whereHas('konselor', function ($query) {
+                $query->where('role', 'konselor');
+            })
+            ->with('konselor:id_user,nama,foto_profil')
+            ->get()
+            ->groupBy('id_template_sesi');
 
-        $dipesan = SesiKonsultasi::whereIn('id_jadwal', $ids)->where('status', '!=', 'dibatalkan')
-            ->get(['id_jadwal', 'id_konselor'])
-            ->groupBy('id_jadwal')->map(fn ($g) => $g->pluck('id_konselor')->all());
+        // Ambil booking yang belum dibatalkan pada minggu berjalan.
+        $pemesanan = SesiKonsultasi::whereBetween('tanggal', [
+                $awalMinggu->toDateString(),
+                $akhirMinggu->toDateString(),
+            ])
+            ->where('status', '!=', 'dibatalkan')
+            ->whereNotNull('id_template_sesi')
+            ->get(['tanggal', 'id_template_sesi', 'id_konselor'])
+            ->groupBy(fn ($sesi) =>
+                $sesi->tanggal . '_' .
+                $sesi->id_template_sesi . '_' .
+                $sesi->id_konselor
+            );
 
-        $data = $jadwal->map(function ($j) use ($aktif, $dipesan) {
-            $terpakai = $dipesan[$j->id_jadwal] ?? [];
+        $data = collect();
 
-            $konselor = collect($aktif[$j->id_jadwal] ?? [])
-                ->reject(fn ($k) => in_array($k->id_konselor, $terpakai, true))
-                ->map(fn ($k) => [
-                    'id_konselor' => $k->id_konselor,
-                    'nama'        => $k->konselor->nama,
-                    'foto_url'    => $k->konselor->foto_url,
-                ])->values();
+        // Buat daftar sesi untuk setiap tanggal Senin sampai Minggu.
+        for (
+            $tanggal = $awalMinggu->copy();
+            $tanggal->lte($akhirMinggu);
+            $tanggal->addDay()
+        ) {
+            foreach ($templateSesi as $template) {
+                $waktuMulai = Carbon::parse(
+                    $tanggal->toDateString() . ' ' . $template->jam_mulai
+                );
 
-            return [
-                'id_jadwal'   => $j->id_jadwal,
-                'tanggal'     => $j->tanggal,
-                'jam_mulai'   => $j->jam_mulai,
-                'jam_selesai' => $j->jam_selesai,
-                'konselor'    => $konselor,
-            ];
-        })->filter(fn ($j) => $j['konselor']->isNotEmpty())->values();
+                $konselor = collect(
+                    $ketersediaan[$template->id_template_sesi] ?? []
+                )->map(function ($k) use ($pemesanan, $tanggal, $template) {
+                    $key = $tanggal->toDateString() . '_' .
+                        $template->id_template_sesi . '_' .
+                        $k->id_konselor;
 
-        return $this->success($data, 'Berhasil mengambil jadwal');
+                    $jumlahPesanan = ($pemesanan[$key] ?? collect())->count();
+
+                    return [
+                        'id_konselor' => $k->id_konselor,
+                        'nama' => $k->konselor->nama,
+                        'foto_url' => $k->konselor->foto_url,
+                        'jumlah_pesanan' => $jumlahPesanan,
+                        'sisa_kuota' => max(0, 6 - $jumlahPesanan),
+                    ];
+                })->values();
+
+                $sisaKuota = $konselor->sum('sisa_kuota');
+
+                // Tentukan status sesi.
+                if ($waktuMulai->lte(now())) {
+                    $status = 'lewat';
+                } elseif ($sisaKuota > 0) {
+                    $status = 'tersedia';
+                } else {
+                    $status = 'penuh';
+                }
+
+                $data->push([
+                    'tanggal' => $tanggal->toDateString(),
+                    'id_template_sesi' => $template->id_template_sesi,
+                    'nama_sesi' => $template->nama_sesi,
+                    'jam_mulai' => $template->jam_mulai,
+                    'jam_selesai' => $template->jam_selesai,
+                    'konselor' => $konselor,
+                    'status' => $status,
+                    'sisa_kuota' => $sisaKuota,
+                ]);
+            }
+        }
+
+        return $this->success(
+            $data->values(),
+            'Berhasil mengambil jadwal konsultasi'
+        );
     }
 }

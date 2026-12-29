@@ -10,20 +10,19 @@ class PerasaanSeeder extends Seeder
     public function run(): void
     {
         $daftar = [
-            ['Senang',      'positif'],
-            ['Tenang',      'positif'],
-            ['Bersyukur',   'positif'],
-            ['Semangat',    'positif'],
+            ['Luar Biasa',  'positif'],
+            ['Gembira',     'positif'],
             ['Biasa saja',  'netral'],
-            ['Lelah',       'negatif'],
-            ['Cemas',       'negatif'],
             ['Sedih',       'negatif'],
-            ['Marah',       'negatif'],
-            ['Kesepian',    'negatif'],
+            ['Sangat sedih','negatif'],
+            ['Cemas',       'negatif'],
         ];
 
         foreach ($daftar as [$nama, $kategori]) {
-            Perasaan::create(['nama' => $nama, 'kategori' => $kategori]);
+            Perasaan::create([
+                'nama' => $nama,
+                'kategori' => $kategori,
+            ]);
         }
     }
 }

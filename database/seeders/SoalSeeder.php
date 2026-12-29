@@ -30,7 +30,6 @@ class SoalSeeder extends Seeder
         // Pada migrate:fresh tabel masih kosong, jadi baris ini tidak melakukan apa-apa.
         // Berguna jika db:seed dijalankan ulang di database yang masih berisi 9 soal sementara
         // (urutan 0). Catatan: menghapus soal ikut menghapus detail_jawaban yang merujuknya.
-        DB::table('soal')->where('urutan', 0)->delete();
 
         $this->soalDass($idAdmin);
         $this->soalPenyebabSkala($idAdmin);

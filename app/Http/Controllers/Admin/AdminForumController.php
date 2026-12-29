@@ -88,10 +88,12 @@ class AdminForumController extends Controller
     /**
      * Pulihkan konten forum yang dihapus menjadi 'aktif'.
      */
-    public function pulihkanKonten(int $id)
+    public function pulihkanKonten(Request $request, int $id)
     {
+        $idAdmin = (int) $request->session()->get('admin_id');
+
         try {
-            $this->forumService->pulihkanKonten($id);
+            $this->forumService->pulihkanKonten($id, $idAdmin);
         } catch (ForumException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -188,10 +190,12 @@ class AdminForumController extends Controller
     /**
      * Cabut sanksi pengguna yang masih aktif.
      */
-    public function cabutSanksi(int $id)
+    public function cabutSanksi(Request $request, int $id)
     {
+        $idAdmin = (int) $request->session()->get('admin_id');
+
         try {
-            $this->sanksiService->cabutSanksi($id);
+            $this->sanksiService->cabutSanksi($id, $idAdmin);
         } catch (ForumException $e) {
             return back()->with('error', $e->getMessage());
         }

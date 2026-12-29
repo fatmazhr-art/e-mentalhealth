@@ -70,40 +70,39 @@ return [
     'dashboard' => [
         'jurusan' => 'Teknik Informatika',
         'prodi' => [
-            'trpl' => [
-                'nama'    => 'Teknologi Rekayasa Perangkat Lunak',
-                'lengkap' => 'Teknologi Rekayasa Perangkat Lunak (TRPL)',
-                'alias'   => ['trpl', 'teknologi rekayasa perangkat lunak'],
+            'teknik-informatika' => [
+                'nama' => 'Teknik Informatika (D3)',
+                'lengkap' => 'Teknik Informatika (D3)',
+                'alias' => ['teknik informatika (d3)'],
+            ],
+            'teknologi-geomatika' => [
+                'nama' => 'Teknologi Geomatika (D3)',
+                'lengkap' => 'Teknologi Geomatika (D3)',
+                'alias' => ['teknologi geomatika (d3)', 'teknologi geomatika'],
             ],
             'animasi' => [
-                'nama'    => 'Animasi',
-                'lengkap' => 'Animasi',
-                'alias'   => ['animasi'],
+                'nama' => 'Animasi (D4)',
+                'lengkap' => 'Animasi (D4)',
+                'alias' => ['animasi (d4)', 'animasi'],
             ],
-            'teknik-informatika' => [
-                'nama'    => 'Teknik Informatika',
-                'lengkap' => 'Teknik Informatika',
-                'alias'   => ['teknik informatika'],
+            'rekayasa-keamanan-siber' => [
+                'nama' => 'Rekayasa Keamanan Siber (D4)',
+                'lengkap' => 'Rekayasa Keamanan Siber (D4)',
+                'alias' => ['rekayasa keamanan siber (d4)', 'rekayasa keamanan siber'],
             ],
-            'TRM' => [
-                'nama'    => 'Teknologi Rekayasa Multimedia',
-                'lengkap' => 'Teknologi Rekayasa Multimedia (TRM)',
-                'alias'   => ['trm', 'teknologi rekayasa multimedia'],
+            'rekayasa-perangkat-lunak' => [
+                'nama' => 'Rekayasa Perangkat Lunak (D4)',
+                'lengkap' => 'Rekayasa Perangkat Lunak (D4)',
+                'alias' => [
+                    'rekayasa perangkat lunak (d4)',
+                    'teknologi rekayasa perangkat lunak',
+                    'trpl',
+                ],
             ],
-            'RKS' => [
-                'nama'    => 'Rekayasa Keamanan Siber',
-                'lengkap' => 'Rekayasa Keamanan Siber (RKS)',
-                'alias'   => ['rks', 'rekayasa keamanan siber'],
-            ],
-            'Teknologi Geomatika' => [
-                'nama'    => 'Teknologi Geomatika',
-                'lengkap' => 'Teknologi Geomatika',
-                'alias'   => ['teknologi geomatika'],
-            ],
-            'Teknologi Permainan' => [
-                'nama'    => 'Teknologi Permainan',
-                'lengkap' => 'Teknologi Permainan',
-                'alias'   => ['teknologi permainan'],
+            'teknologi-permainan' => [
+                'nama' => 'Teknologi Permainan (D4)',
+                'lengkap' => 'Teknologi Permainan (D4)',
+                'alias' => ['teknologi permainan (d4)', 'teknologi permainan'],
             ],
         ],
 

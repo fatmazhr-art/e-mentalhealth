@@ -10,12 +10,31 @@ class KetersediaanKonselor extends Model
     protected $primaryKey = 'id_ketersediaan';
     public $timestamps = false;
 
-    protected $fillable = ['id_jadwal', 'id_konselor', 'aktif'];
+    protected $fillable = [
+        'id_template_sesi',
+        'id_konselor',
+        'aktif',
+    ];
 
-    protected $casts = ['aktif' => 'boolean'];
+    protected $casts = [
+        'aktif' => 'boolean',
+    ];
+
+    public function templateSesi()
+    {
+        return $this->belongsTo(
+            TemplateSesi::class,
+            'id_template_sesi',
+            'id_template_sesi'
+        );
+    }
 
     public function konselor()
     {
-        return $this->belongsTo(Pengguna::class, 'id_konselor', 'id_user');
+        return $this->belongsTo(
+            Pengguna::class,
+            'id_konselor',
+            'id_user'
+        );
     }
 }

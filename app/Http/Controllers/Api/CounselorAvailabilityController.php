@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Exceptions\KonsultasiException;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
-use App\Models\JadwalSesi;
 use App\Models\KetersediaanKonselor;
 use App\Models\SesiKonsultasi;
+use App\Models\TemplateSesi;
+use App\Services\NotifikasiService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,83 +17,259 @@ class CounselorAvailabilityController extends Controller
 {
     use ApiResponse;
 
+    public function __construct(
+        private NotifikasiService $notifikasi
+    ) {}
+
     public function index(Request $request)
     {
-        $id = $request->user()->id_user;
+        if ($request->user()->role !== 'konselor') {
+            return $this->error('Akses hanya untuk konselor.', null, 403);
+        }
 
-        $aktif = KetersediaanKonselor::where('id_konselor', $id)->pluck('aktif', 'id_jadwal');
-        $dipesan = SesiKonsultasi::where('id_konselor', $id)
-            ->where('status', '!=', 'dibatalkan')
-            ->pluck('id_jadwal')->all();
+        $idKonselor = $request->user()->id_user;
 
-        $data = JadwalSesi::whereDate('tanggal', '>=', today())
-            ->orderBy('tanggal')->orderBy('jam_mulai')->get()
-            ->filter(fn ($j) => Carbon::parse($j->tanggal . ' ' . $j->jam_mulai)->isFuture())
-            ->map(fn ($j) => [
-                'id_jadwal'   => $j->id_jadwal,
-                'tanggal'     => $j->tanggal,
-                'jam_mulai'   => $j->jam_mulai,
-                'jam_selesai' => $j->jam_selesai,
-                'aktif'       => (bool) ($aktif[$j->id_jadwal] ?? false),
-                'sudah_dipesan' => in_array($j->id_jadwal, $dipesan, true),
-            ])
+        $ketersediaan = KetersediaanKonselor::where(
+            'id_konselor',
+            $idKonselor
+        )->get()->keyBy('id_template_sesi');
+
+        $data = TemplateSesi::where('aktif', true)
+            ->orderBy('jam_mulai')
+            ->get()
+            ->map(function ($template) use ($ketersediaan) {
+                $row = $ketersediaan->get($template->id_template_sesi);
+
+                return [
+                    'id_template_sesi' => $template->id_template_sesi,
+                    'nama_sesi' => $template->nama_sesi,
+                    'jam_mulai' => $template->jam_mulai,
+                    'jam_selesai' => $template->jam_selesai,
+                    'aktif' => (bool) ($row?->aktif ?? false),
+                ];
+            })
             ->values();
 
-        return $this->success($data, 'Berhasil mengambil ketersediaan');
+        return $this->success(
+            $data,
+            'Berhasil mengambil ketersediaan konselor'
+        );
     }
 
-    public function update(Request $request, int $idJadwal)
+    public function update(Request $request, int $idTemplateSesi)
     {
-        $validator = Validator::make($request->all(), ['aktif' => 'required|boolean'], [
+        if ($request->user()->role !== 'konselor') {
+            return $this->error('Akses hanya untuk konselor.', null, 403);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'aktif' => ['required', 'boolean'],
+        ], [
             'aktif.required' => 'Status aktif wajib diisi.',
-            'aktif.boolean'  => 'Status aktif harus true atau false.',
+            'aktif.boolean' => 'Status aktif harus true atau false.',
         ]);
 
         if ($validator->fails()) {
-            return $this->error($validator->errors()->first(), $validator->errors(), 422);
+            return $this->error(
+                $validator->errors()->first(),
+                $validator->errors(),
+                422
+            );
         }
 
         $idKonselor = $request->user()->id_user;
         $aktif = $request->boolean('aktif');
 
-        $jadwal = JadwalSesi::find($idJadwal);
-        if (! $jadwal) {
-            return $this->error('Jadwal tidak ditemukan.', null, 404);
-        }
-        if (Carbon::parse($jadwal->tanggal . ' ' . $jadwal->jam_mulai)->isPast()) {
-            return $this->error('Jadwal ini sudah lewat.', null, 422);
-        }
-
         try {
-            if ($aktif) {
-                KetersediaanKonselor::updateOrCreate(
-                    ['id_jadwal' => $idJadwal, 'id_konselor' => $idKonselor],
-                    ['aktif' => true]
+            $hasil = DB::transaction(function () use (
+                $idTemplateSesi,
+                $idKonselor,
+                $aktif
+            ) {
+                $template = TemplateSesi::where(
+                    'id_template_sesi',
+                    $idTemplateSesi
+                )->lockForUpdate()->first();
+
+                if (! $template || ! $template->aktif) {
+                    return [
+                        'error' => 'Template sesi tidak ditemukan atau sudah dinonaktifkan.',
+                        'status' => 404,
+                    ];
+                }
+
+                $ketersediaan = KetersediaanKonselor::where(
+                    'id_template_sesi',
+                    $idTemplateSesi
+                )->where('id_konselor', $idKonselor)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($ketersediaan && $ketersediaan->aktif === $aktif) {
+                    return [
+                        'id_template_sesi' => $idTemplateSesi,
+                        'aktif' => $aktif,
+                        'dialihkan' => 0,
+                        'dibatalkan' => 0,
+                    ];
+                }
+
+                if (! $ketersediaan) {
+                    $ketersediaan = KetersediaanKonselor::create([
+                        'id_template_sesi' => $idTemplateSesi,
+                        'id_konselor' => $idKonselor,
+                        'aktif' => $aktif,
+                    ]);
+                } else {
+                    $ketersediaan->update(['aktif' => $aktif]);
+                }
+
+                $jumlahDialihkan = 0;
+                $jumlahDibatalkan = 0;
+
+                if (! $aktif) {
+                    $konselorPengganti = KetersediaanKonselor::where(
+                        'id_template_sesi',
+                        $idTemplateSesi
+                    )
+                        ->where('aktif', true)
+                        ->where('id_konselor', '!=', $idKonselor)
+                        ->whereHas('konselor', function ($query) {
+                            $query->where('role', 'konselor');
+                        })
+                        ->orderBy('id_konselor')
+                        ->lockForUpdate()
+                        ->get();
+
+                    $pemesanan = SesiKonsultasi::where(
+                        'id_konselor',
+                        $idKonselor
+                    )
+                        ->where('id_template_sesi', $idTemplateSesi)
+                        ->where('status', 'menunggu')
+                        ->whereDate('tanggal', '>=', today())
+                        ->orderBy('id_sesi_konsultasi')
+                        ->lockForUpdate()
+                        ->get();
+
+                    foreach ($pemesanan as $sesi) {
+                        $waktuMulai = Carbon::parse(
+                            $sesi->tanggal . ' ' . $template->jam_mulai
+                        );
+
+                        // Booking yang waktunya sudah lewat tidak disentuh.
+                        if ($waktuMulai->lte(now())) {
+                            continue;
+                        }
+
+                        $pilihanPengganti = $konselorPengganti
+                            ->map(function ($ketersediaan) use (
+                                $sesi,
+                                $idTemplateSesi
+                            ) {
+                                $jumlahPesanan = SesiKonsultasi::where(
+                                    'tanggal',
+                                    $sesi->tanggal
+                                )
+                                    ->where(
+                                        'id_template_sesi',
+                                        $idTemplateSesi
+                                    )
+                                    ->where(
+                                        'id_konselor',
+                                        $ketersediaan->id_konselor
+                                    )
+                                    ->where('status', '!=', 'dibatalkan')
+                                    ->count();
+
+                                return [
+                                    'id_konselor' => $ketersediaan->id_konselor,
+                                    'nama' => $ketersediaan->konselor->nama,
+                                    'jumlah_pesanan' => $jumlahPesanan,
+                                ];
+                            })
+                            ->filter(fn ($k) => $k['jumlah_pesanan'] < 6)
+                            ->sort(function ($a, $b) {
+                                return ($a['jumlah_pesanan'] <=> $b['jumlah_pesanan'])
+                                    ?: ($a['id_konselor'] <=> $b['id_konselor']);
+                            })
+                            ->first();
+
+                        if ($pilihanPengganti) {
+                            $konselorLama = $idKonselor;
+
+                            $sesi->update([
+                                'id_konselor' => $pilihanPengganti['id_konselor'],
+                            ]);
+
+                            $tanggal = Carbon::parse($sesi->tanggal)
+                                ->translatedFormat('d F Y');
+
+                            $jam = substr($template->jam_mulai, 0, 5);
+
+                            $this->notifikasi->kirim(
+                                $sesi->id_user,
+                                'sesi_dialihkan',
+                                "Konselor untuk sesi tanggal {$tanggal} pukul {$jam} berubah menjadi {$pilihanPengganti['nama']}.",
+                                $sesi->id_sesi_konsultasi
+                            );
+
+                            $this->notifikasi->kirim(
+                                $pilihanPengganti['id_konselor'],
+                                'sesi_dialihkan_masuk',
+                                "Ada sesi konsultasi yang dialihkan kepadamu pada tanggal {$tanggal} pukul {$jam}.",
+                                $sesi->id_sesi_konsultasi
+                            );
+
+                            $jumlahDialihkan++;
+                        } else {
+                            $sesi->update(['status' => 'dibatalkan']);
+
+                            $tanggal = Carbon::parse($sesi->tanggal)
+                                ->translatedFormat('d F Y');
+
+                            $jam = substr($template->jam_mulai, 0, 5);
+
+                            $this->notifikasi->kirim(
+                                $sesi->id_user,
+                                'sesi_dibatalkan',
+                                "Sesi konsultasi tanggal {$tanggal} pukul {$jam} dibatalkan karena tidak tersedia konselor pengganti. Silakan pilih sesi lain.",
+                                $sesi->id_sesi_konsultasi
+                            );
+
+                            $jumlahDibatalkan++;
+                        }
+                    }
+                }
+
+                return [
+                    'id_template_sesi' => $idTemplateSesi,
+                    'aktif' => $aktif,
+                    'dialihkan' => $jumlahDialihkan,
+                    'dibatalkan' => $jumlahDibatalkan,
+                ];
+            });
+
+            if (isset($hasil['error'])) {
+                return $this->error(
+                    $hasil['error'],
+                    null,
+                    $hasil['status']
                 );
-            } else {
-                DB::transaction(function () use ($idJadwal, $idKonselor) {
-                    $row = KetersediaanKonselor::where('id_jadwal', $idJadwal)
-                        ->where('id_konselor', $idKonselor)->lockForUpdate()->first();
-
-                    if (! $row) {
-                        return;
-                    }
-
-                    $dipesan = SesiKonsultasi::where('id_jadwal', $idJadwal)
-                        ->where('id_konselor', $idKonselor)
-                        ->where('status', '!=', 'dibatalkan')->exists();
-
-                    if ($dipesan) {
-                        throw new KonsultasiException('Sesi ini sudah dipesan, tidak bisa dinonaktifkan.', 409);
-                    }
-
-                    $row->update(['aktif' => false]);
-                });
             }
-        } catch (KonsultasiException $e) {
-            return $this->error($e->getMessage(), null, $e->getCode() ?: 422);
-        }
 
-        return $this->success(['id_jadwal' => $idJadwal, 'aktif' => $aktif], 'Ketersediaan diperbarui');
+            return $this->success(
+                $hasil,
+                'Ketersediaan konselor berhasil diperbarui'
+            );
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $this->error(
+                'Gagal memperbarui ketersediaan konselor.',
+                null,
+                500
+            );
+        }
     }
 }

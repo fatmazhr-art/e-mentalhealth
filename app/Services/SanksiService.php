@@ -7,6 +7,7 @@ use App\Models\LaporanForum;
 use App\Models\Pengguna;
 use App\Models\SanksiPengguna;
 use Illuminate\Support\Facades\DB;
+use App\Helpers\AuditLogger;
 
 class SanksiService
 {
@@ -192,7 +193,7 @@ class SanksiService
                 $berakhirPada = $data['berakhir_pada'];
             }
 
-            return SanksiPengguna::create([
+            $sanksi = SanksiPengguna::create([
                 'id_user'       => $data['id_user'],
                 'id_admin'      => $idAdmin,
                 'id_laporan'    => $idLaporan,
@@ -202,29 +203,63 @@ class SanksiService
                 'berakhir_pada' => $berakhirPada,
                 'status'        => 'aktif',
             ]);
+
+            AuditLogger::log(
+                'admin:' . $idAdmin,
+                'FORUM_GIVE_SANCTION',
+                'user:' . $sanksi->id_user,
+                'success',
+                [
+                    'id_admin'   => $idAdmin,
+                    'id_user'    => $sanksi->id_user,
+                    'id_sanksi'  => $sanksi->id_sanksi,
+                    'id_laporan' => $idLaporan,
+                    'jenis'      => $sanksi->jenis,
+                    'alasan'     => $sanksi->alasan,
+                    'berakhir_pada' => $sanksi->berakhir_pada,
+                ]
+            );
+
+            return $sanksi;
         });
     }
 
     /**
      * Cabut sanksi aktif berdasarkan ID sanksi.
      */
-    public function cabutSanksi(int $idSanksi): SanksiPengguna
+    public function cabutSanksi(int $idSanksi, int $idAdmin): SanksiPengguna
     {
-        $sanksi = SanksiPengguna::find($idSanksi);
+        return DB::transaction(function () use ($idSanksi, $idAdmin) {
+            $sanksi = SanksiPengguna::find($idSanksi);
 
-        if (! $sanksi) {
-            throw new ForumException('Data sanksi tidak ditemukan.', 404);
-        }
+            if (! $sanksi) {
+                throw new ForumException('Data sanksi tidak ditemukan.', 404);
+            }
 
-        if ($sanksi->status !== 'aktif') {
-            throw new ForumException('Sanksi ini sudah tidak berstatus aktif.', 422);
-        }
+            if ($sanksi->status !== 'aktif') {
+                throw new ForumException('Sanksi ini sudah tidak berstatus aktif.', 422);
+            }
 
-        $sanksi->update([
-            'status'       => 'dicabut',
-            'dicabut_pada' => now(),
-        ]);
+            $sanksi->update([
+                'status'       => 'dicabut',
+                'dicabut_pada' => now(),
+            ]);
 
-        return $sanksi;
+            AuditLogger::log(
+                'admin:' . $idAdmin,
+                'FORUM_REVOKE_SANCTION',
+                'sanction:' . $sanksi->id_sanksi,
+                'success',
+                [
+                    'id_admin'  => $idAdmin,
+                    'id_sanksi' => $sanksi->id_sanksi,
+                    'id_user'   => $sanksi->id_user,
+                    'jenis'     => $sanksi->jenis,
+                    'alasan'    => $sanksi->alasan,
+                ]
+            );
+
+            return $sanksi;
+        });
     }
 }

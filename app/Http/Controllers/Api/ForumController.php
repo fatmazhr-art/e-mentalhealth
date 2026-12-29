@@ -83,25 +83,84 @@ class ForumController extends Controller
         ], 'Daftar postingan forum berhasil diambil');
     }
 
+
     /**
+     * Daftar seluruh komentar dan balasan bertingkat pada postingan utama.
+     */
+    public function replies(Request $request, int $id)
+    {
+        $userId = $request->user()->id_user;
+
+        $post = ForumDiskusiAnonim::query()
+            ->where('id_post', $id)
+            ->whereNull('id_induk')
+            ->where('status', 'aktif')
+            ->first();
+
+        if (!$post) {
+            return $this->error('Postingan tidak ditemukan.', null, 404);
+        }
+
+        if (!$post->izinkan_komentar) {
+            return $this->error('Postingan ini tidak mengizinkan komentar.', null, 403);
+        }
+
+        $replies = collect();
+        $parentIds = [$id];
+
+        while (!empty($parentIds)) {
+            $children = ForumDiskusiAnonim::query()
+                ->with(['user:id_user,nama_anonim'])
+                ->withCount([
+                    'balasan as jumlah_balasan' => fn ($query) =>
+                        $query->where('status', 'aktif'),
+                ])
+                ->withExists([
+                    'likes as sudah_like' => fn ($query) =>
+                        $query->where('id_user', $userId),
+                ])
+                ->whereIn('id_induk', $parentIds)
+                ->where('status', 'aktif')
+                ->orderBy('tanggal_waktu')
+                ->orderBy('id_post')
+                ->get();
+
+            $replies = $replies->concat($children);
+
+            $parentIds = $children->pluck('id_post')->all();
+        }
+
+        return $this->success(
+            ForumPostResource::collection($replies),
+            'Daftar komentar berhasil diambil'
+        );
+    }
+
+/**
      * Buat postingan utama forum baru.
      */
     public function storePost(Request $request)
     {
         $validated = $request->validate([
-            'judul'        => 'required|string|max:150',
+            'judul'        => 'nullable|string|max:150',
+            'izinkan_komentar' => 'sometimes|boolean',
             'isi_pesan'    => 'required|string',
-            'kategori'     => 'required|string|max:50',
+            'kategori'     => 'required|array|min:1|max:3',
+            'kategori.*'   => 'required|string|distinct|in:curhat,tanya,berbagi_pengalaman,tips_saran,dukungan,diskusi',
             'id_komunitas' => 'required|integer|exists:komunitas_forum,id_komunitas',
         ], [
-            'judul.required'        => 'Judul postingan wajib diisi.',
             'judul.string'          => 'Judul postingan harus berupa teks.',
             'judul.max'             => 'Judul postingan maksimal 150 karakter.',
             'isi_pesan.required'    => 'Isi pesan wajib diisi.',
             'isi_pesan.string'      => 'Isi pesan harus berupa teks.',
-            'kategori.required'     => 'Kategori wajib diisi.',
-            'kategori.string'       => 'Kategori harus berupa teks.',
-            'kategori.max'          => 'Kategori maksimal 50 karakter.',
+            'kategori.required'     => 'Minimal satu kategori wajib dipilih.',
+            'kategori.array'        => 'Kategori harus berupa daftar pilihan.',
+            'kategori.min'          => 'Pilih minimal satu kategori.',
+            'kategori.max'          => 'Kategori maksimal tiga pilihan.',
+            'kategori.*.required'   => 'Kategori tidak boleh kosong.',
+            'kategori.*.string'     => 'Kategori harus berupa teks.',
+            'kategori.*.distinct'   => 'Kategori tidak boleh dipilih berulang.',
+            'kategori.*.in'         => 'Terdapat kategori yang tidak valid.',
             'id_komunitas.required' => 'Komunitas wajib dipilih.',
             'id_komunitas.integer'  => 'ID komunitas harus berupa angka.',
             'id_komunitas.exists'   => 'Komunitas yang dipilih tidak ditemukan.',
@@ -178,7 +237,32 @@ class ForumController extends Controller
             'Like pada postingan berhasil dibatalkan'
         );
     }
+    /**
+    * Hapus postingan, komentar, atau balasan milik pengguna sendiri.
+    */
+    public function destroy(Request $request, int $id)
+    {
+        try {
+            $post = $this->forumService->hapusKontenSendiri(
+                $request->user(),
+                $id
+            );
+        } catch (ForumException $e) {
+            return $this->error(
+                $e->getMessage(),
+                null,
+                $e->getStatusCode()
+            );
+        }
 
+        return $this->success(
+            [
+                'id_post' => $post->id_post,
+                'status'  => $post->status,
+            ],
+            'Konten berhasil dihapus'
+        );
+    }
     /**
      * Laporkan postingan/balasan yang melanggar aturan forum.
      */

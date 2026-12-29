@@ -13,6 +13,6 @@ class StatusSesiBerubah
     public function __construct(
         public SesiKonsultasi $sesi,
         public ?string $statusLama,
-        public int $pelakuId, // yang melakukan aksi, tidak ikut dinotifikasi
+        public ?int $pelakuId,
     ) {}
 }

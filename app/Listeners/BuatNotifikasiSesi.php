@@ -18,12 +18,14 @@ class BuatNotifikasiSesi
             'berlangsung' => 'Sesi konsultasi sedang berlangsung.',
             'selesai'     => 'Sesi konsultasi telah selesai.',
             'dibatalkan'  => 'Sesi konsultasi dibatalkan.',
+            'tidak_hadir' => 'Sesi konsultasi berakhir karena mahasiswa tidak memulai chat.',
             default       => 'Status sesi konsultasi berubah.',
         };
 
         collect([$sesi->id_user, $sesi->id_konselor])
             ->unique()
-            ->reject(fn ($id) => (int) $id === $event->pelakuId)
+            ->reject(fn ($id) => $event->pelakuId !== null
+                && (int) $id === $event->pelakuId)
             ->each(fn ($id) => $this->notifikasi->kirim(
                 (int) $id,
                 'sesi_' . $sesi->status,

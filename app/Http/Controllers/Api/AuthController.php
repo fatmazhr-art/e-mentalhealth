@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
@@ -109,6 +110,42 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         return $this->success($request->user());
+    }
+
+    /**
+     * Memperbarui profil pengguna yang sedang login.
+     */
+    public function updateProfile(Request $request)
+    {
+        $pengguna = $request->user();
+
+        $validator = Validator::make($request->all(), [
+            'nama' => 'required|string|max:100',
+            'nama_anonim' => 'required|string|max:100',
+            'email' => [
+                'required',
+                'email',
+                'max:100',
+                Rule::unique('pengguna', 'email')
+                    ->ignore($pengguna->id_user, 'id_user'),
+            ],
+            'no_hp' => 'nullable|string|max:20',
+        ], $this->validationMessages());
+
+        if ($validator->fails()) {
+            return $this->error(
+                $validator->errors()->first(),
+                $validator->errors(),
+                422
+            );
+        }
+
+        $pengguna->update($validator->validated());
+
+        return $this->success(
+            $pengguna->fresh(),
+            'Profil berhasil diperbarui.'
+        );
     }
 
     /**

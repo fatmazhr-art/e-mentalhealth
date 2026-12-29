@@ -122,7 +122,9 @@ class PenyebabService
             DB::table('detail_penyebab')->insert($isi);
 
             DB::table('hasil_assesmen')->where('id_sesi', $hasil->id_sesi)->update([
-                'kategori_penyebab' => $utama['kode'],
+                'kategori_penyebab' => $utama['kode'] === []
+                    ? null
+                    : json_encode($utama['kode'], JSON_UNESCAPED_UNICODE),
                 'penyebab_diisi_at' => now(),
                 'token_hash'        => null, // token hangus setelah penyebab tersimpan
                 'token_kadaluarsa'  => null,
@@ -201,8 +203,13 @@ class PenyebabService
 
     private function susunRespons(HasilAssesmen $hasil, array $rata, array $utama, ?object $soalLangsung, ?array $langsung): array
     {
+
         $daftarRata = [];
-        arsort($rata);
+
+        uksort($rata, function ($a, $b) use ($rata) {
+            return ($rata[$b] <=> $rata[$a])
+                ?: strcmp($a, $b);
+        });
         foreach ($rata as $kode => $nilai) {
             $daftarRata[] = ['kode' => $kode, 'label' => $this->labelKategori($kode), 'rata_rata' => round($nilai, 2)];
         }
@@ -220,11 +227,14 @@ class PenyebabService
 
         return [
             'uuid'             => $hasil->uuid,
-            'penyebab_utama'   => $utama['kode'] === null ? null : [
-                'kode'  => $utama['kode'],
-                'label' => $this->labelKategori($utama['kode']),
-            ],
-            'seri'             => $utama['seri'], // true jika rata-rata seri lalu dipecahkan oleh aturan seri
+            'penyebab_utama'   => array_map(
+                fn ($kode) => [
+                    'kode'  => $kode,
+                    'label' => $this->labelKategori($kode),
+                ],
+                $utama['kode']
+            ),
+            'seri'             => $utama['seri'],
             'rata_rata'        => $daftarRata,
             'pilihan_langsung' => $pilihan,       // jawaban mahasiswa pada soal "paling membebani"
         ];

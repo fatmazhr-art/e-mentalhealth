@@ -7,6 +7,18 @@
         </div>
         <hr class="rehat-modal__divider">
 
+        <form id="formRehat"
+            method="POST"
+            action="{{ route('admin.rehat.store') }}"
+            data-store-url="{{ route('admin.rehat.store') }}"
+            data-update-base="{{ url('/admin/rehat') }}"
+            enctype="multipart/form-data">
+
+            @csrf
+            <input type="hidden" name="_method" id="methodRehatInput" value="PUT" disabled>
+            <input type="hidden" name="jenis_konten" id="jenisKontenInput" value="artikel">
+            <input type="hidden" name="status" id="statusRehatInput" value="draf">
+
         <div class="rehat-modal__body">
 
             <div class="rehat-form-group">
@@ -39,15 +51,24 @@
                 </div>
             </div>
 
+            <div class="rehat-form-group">
+                <label for="inputGambarRehat" class="rehat-form-label">THUMBNAIL (OPSIONAL)</label>
+                <input type="file"
+                    id="inputGambarRehat"
+                    name="gambar_file"
+                    class="rehat-form-input"
+                    accept=".jpg,.jpeg,.png,.webp">
+            </div>
+
             <div class="rehat-form-section" id="formSectionVideo" style="{{ $tab === 'video' ? 'display: block;' : 'display: none;' }}">
 
                 <div class="rehat-form-group">
                     <label for="inputUrlVideo" class="rehat-form-label">URL TAUTAN YOUTUBE</label>
                     <input type="text"
                            id="inputUrlVideo"
-                           name="url_video"
+                           name="url_sumber"
                            class="rehat-form-input"
-                           value="{{ $formVideo['url'] ?? 'https://www.google search?q=mengatasi+burnout+akademik+skripsi' }}">
+                           value="{{ $formVideo['url'] ?? '' }}">
                 </div>
 
                 <div class="rehat-preview-box">
@@ -71,10 +92,10 @@
                 </div>
 
                 <div class="rehat-form-group">
-                    <label for="inputJudulVideo" class="rehat-form-label">JUDUL ARTIKEL</label>
+                    <label for="inputJudulVideo" class="rehat-form-label">JUDUL VIDEO</label>
                     <input type="text"
                            id="inputJudulVideo"
-                           name="judul_video"
+                           name="judul"
                            class="rehat-form-input"
                            value="{{ $formVideo['judul'] ?? '' }}">
                 </div>
@@ -104,16 +125,16 @@
                 <div class="rehat-form-group">
                     <label for="inputDeskripsiVideo" class="rehat-form-label">DESKRIPSI</label>
                     <textarea id="inputDeskripsiVideo"
-                              name="deskripsi_video"
+                              name="deskripsi"
                               rows="3"
                               class="rehat-form-textarea">{{ $formVideo['deskripsi'] ?? '' }}</textarea>
                 </div>
 
                 <div class="rehat-modal__actions">
-                    <button type="button" class="rehat-btn-submit rehat-btn-submit--draf" onclick="alert('Video disimpan sebagai DRAF!')">
+                    <button type="submit" class="rehat-btn-submit rehat-btn-submit--draf" data-status="draf">
                         DRAF
                     </button>
-                    <button type="button" class="rehat-btn-submit rehat-btn-submit--terbitkan" onclick="alert('Video berhasil DITERBITKAN!')">
+                    <button type="submit" class="rehat-btn-submit rehat-btn-submit--terbitkan" data-status="dipublikasi">
                         TERBITKAN
                     </button>
                 </div>
@@ -122,7 +143,7 @@
             <div class="rehat-form-section" id="formSectionAudio" style="{{ $tab === 'audio' ? 'display: block;' : 'display: none;' }}">
 
                 <div class="rehat-dropzone" onclick="document.getElementById('inputAudioFile').click()">
-                    <input type="file" id="inputAudioFile" accept=".mp3,.wav,.aac" style="display: none;">
+                    <input type="file" id="inputAudioFile" name="media_file" accept=".mp3,.wav,.aac" style="display: none;">
                     <div class="rehat-dropzone__icon-wrap">
                         <span class="material-icons-round rehat-dropzone__icon">upload</span>
                     </div>
@@ -132,20 +153,35 @@
                 </div>
 
                 <div class="rehat-form-group">
+                    <label for="inputUrlAudio" class="rehat-form-label">
+                        URL AUDIO (OPSIONAL)
+                    </label>
+                    <input type="url"
+                        id="inputUrlAudio"
+                        name="url_sumber"
+                        class="rehat-form-input"
+                        placeholder="Masukkan URL audio dari sumber eksternal..."
+                        value="{{ $formAudio['url'] ?? '' }}">
+                    <small class="rehat-form-hint">
+                        Isi URL jika tidak mengunggah file audio.
+                    </small>
+                </div>
+
+                <div class="rehat-form-group">
                     <label for="inputJudulAudio" class="rehat-form-label">JUDUL MUSIK/AUDIO</label>
                     <input type="text"
                            id="inputJudulAudio"
-                           name="judul_audio"
+                           name="judul"
                            class="rehat-form-input"
-                           value="{{ $formAudio['judul'] ?? 'Please please please' }}">
+                           value="{{ $formAudio['judul'] ?? '' }}">
                 </div>
 
                 <div class="rehat-form-group">
                     <label for="inputDeskripsiAudio" class="rehat-form-label">DESKRIPSI</label>
                     <textarea id="inputDeskripsiAudio"
-                              name="deskripsi_audio"
+                              name="deskripsi"
                               rows="3"
-                              class="rehat-form-textarea">{{ $formAudio['deskripsi'] ?? 'lagu nya enak relate sama etmin lagu nya enak relate sama etmin musik nya gaul pokoknua bagusmusik nya gaul pokoknua bagus lagu nya enak relate sama etmin musik nya gaul pokoknua bagus' }}</textarea>
+                              class="rehat-form-textarea">{{ $formAudio['deskripsi'] ?? '' }}</textarea>
                 </div>
 
                 <div class="rehat-form-row-2col">
@@ -153,25 +189,25 @@
                         <label for="inputPengisiSuara" class="rehat-form-label">PENGISI SUARA</label>
                         <input type="text"
                                id="inputPengisiSuara"
-                               name="pengisi_suara"
+                               name="kreator"
                                class="rehat-form-input"
-                               value="{{ $formAudio['pengisiSuara'] ?? 'Sabrina Carpenter' }}">
+                               value="{{ $formAudio['pengisiSuara'] ?? '' }}">
                     </div>
                     <div class="rehat-form-group">
                         <label for="inputDurasiAudio" class="rehat-form-label">DURASI</label>
                         <input type="text"
                                id="inputDurasiAudio"
-                               name="durasi_audio"
+                               name="durasi"
                                class="rehat-form-input"
-                               value="{{ $formAudio['durasi'] ?? '03.33' }}">
+                               value="{{ $formAudio['durasi'] ?? '' }}">
                     </div>
                 </div>
 
                 <div class="rehat-modal__actions">
-                    <button type="button" class="rehat-btn-submit rehat-btn-submit--draf" onclick="alert('Audio disimpan sebagai DRAF!')">
+                    <button type="submit" class="rehat-btn-submit rehat-btn-submit--draf" data-status="draf">
                         DRAF
                     </button>
-                    <button type="button" class="rehat-btn-submit rehat-btn-submit--terbitkan" onclick="alert('Audio berhasil DITERBITKAN!')">
+                    <button type="submit" class="rehat-btn-submit rehat-btn-submit--terbitkan" data-status="dipublikasi">
                         TERBITKAN
                     </button>
                 </div>
@@ -183,9 +219,9 @@
                     <label for="inputUrlArtikel" class="rehat-form-label">URL TAUTAN ARTIKEL (GOOGLE/SUMBER LUAR)</label>
                     <input type="text"
                            id="inputUrlArtikel"
-                           name="url"
+                           name="url_sumber"
                            class="rehat-form-input"
-                           value="{{ $formArtikel['url'] ?? 'https://www.google search?q=mengatasi+burnout+akademik+skripsi' }}">
+                           value="{{ $formArtikel['url'] ?? '' }}">
                 </div>
 
                 <div class="rehat-preview-box">
@@ -214,7 +250,7 @@
                            id="inputJudulArtikel"
                            name="judul"
                            class="rehat-form-input"
-                           value="{{ $formArtikel['judul'] ?? 'Mengenal sindrom imposter....' }}">
+                           value="{{ $formArtikel['judul'] ?? '' }}">
                 </div>
 
                 <div class="rehat-form-group">
@@ -244,19 +280,20 @@
                     <textarea id="inputDeskripsiArtikel"
                               name="deskripsi"
                               rows="3"
-                              class="rehat-form-textarea">{{ $formArtikel['deskripsi'] ?? 'Panduan kognitif behavioral berbasis bukti untuk mengenali bias pemikiran saat menghadapi pertanyaan dosen penguji.' }}</textarea>
+                              class="rehat-form-textarea">{{ $formArtikel['deskripsi'] ?? '' }}</textarea>
                 </div>
 
                 <div class="rehat-modal__actions">
-                    <button type="button" class="rehat-btn-submit rehat-btn-submit--draf" onclick="alert('Artikel berhasil disimpan sebagai DRAF!')">
+                    <button type="submit" class="rehat-btn-submit rehat-btn-submit--draf" data-status="draf">
                         DRAF
                     </button>
-                    <button type="button" class="rehat-btn-submit rehat-btn-submit--terbitkan" onclick="alert('Artikel berhasil DITERBITKAN!')">
+                    <button type="submit" class="rehat-btn-submit rehat-btn-submit--terbitkan" data-status="dipublikasi">
                         TERBITKAN
                     </button>
                 </div>
             </div>
 
         </div>
+    </form>
     </div>
 </div>

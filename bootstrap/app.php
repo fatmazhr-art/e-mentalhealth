@@ -12,13 +12,21 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Middleware $middleware): void {
+
+->withMiddleware(function (Middleware $middleware): void {
     $middleware->alias([
         'admin.auth'  => \App\Http\Middleware\AdminAuthenticated::class,
         'admin.guest' => \App\Http\Middleware\RedirectIfAdminAuthenticated::class,
         'role'        => \App\Http\Middleware\RoleMiddleware::class,
     ]);
-    })
-    ->withExceptions(function (Exceptions $exceptions): void {
-    $exceptions->shouldRenderJsonWhen(fn ($request, $e) => $request->is('api/*'));
-    })->create();
+
+    $middleware->redirectGuestsTo(function (Request $request) {
+        return $request->is('api/*') ? null : route('login');
+    });
+})
+->withExceptions(function (Exceptions $exceptions): void {
+    $exceptions->shouldRenderJsonWhen(
+        fn ($request, $e) => $request->is('api/*')
+    );
+})
+->create();

@@ -13,6 +13,10 @@ class ForumDiskusiAnonim extends Model
     public $timestamps = false;
 
     protected $guarded = [];
+    protected $casts = [
+        'kategori' => 'array',
+        'izinkan_komentar' => 'boolean',
+    ];
 
     public function user(): BelongsTo
     {

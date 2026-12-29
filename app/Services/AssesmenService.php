@@ -45,20 +45,39 @@ class AssesmenService
      * @param array<int,array{id_soal:int|string,nilai:int|string}> $jawaban
      * @param Pengguna|null $pengguna null = pengguna anonim (tanpa login)
      */
-    public function simpan(array $jawaban, ?Pengguna $pengguna): array
-    {
-        $peta = $this->petaSoalDass();     // urutan => id_soal
-        $urutanDariSoal = array_flip($peta); // id_soal => urutan
 
-        // ubah jawaban per id_soal menjadi jawaban per nomor butir (1..21)
+    /**
+     * Tahap 2: hitung dan simpan hasil.
+     *
+     * Login:
+     * - id_user tetap disimpan meskipun memilih anonim.
+     * - jurusan dan prodi diambil dari profil.
+     *
+     * Guest:
+     * - id_user null.
+     * - anonim otomatis true.
+     * - token dibuat untuk akses hasil.
+     */
+    public function simpan(
+        array $jawaban,
+        ?Pengguna $pengguna,
+        bool $anonim = false,
+        ?string $jurusanGuest = null,
+        ?string $prodiGuest = null
+    ): array {
+        $peta = $this->petaSoalDass();
+        $urutanDariSoal = array_flip($peta);
+
         $perButir = [];
         foreach ($jawaban as $item) {
             $idSoal = (int) $item['id_soal'];
+
             if (!isset($urutanDariSoal[$idSoal])) {
                 throw ValidationException::withMessages([
                     'jawaban' => 'Ada pertanyaan yang tidak dikenali. Muat ulang soal lalu coba lagi.',
                 ]);
             }
+
             $perButir[$urutanDariSoal[$idSoal]] = (int) $item['nilai'];
         }
 
@@ -70,15 +89,44 @@ class AssesmenService
             ]);
         }
 
-        $anonim     = $pengguna === null;
-        $token      = $anonim ? Str::random(64) : null; // token asli hanya dikirim sekali; yang disimpan hash-nya
-        $sub        = $hasil['subskala'];
+        $isGuest = $pengguna === null;
+
+        // Guest selalu anonim. Login mengikuti pilihan mahasiswa.
+        $anonim = $isGuest || $anonim;
+
+        // Login mengambil identitas dari profil, bukan dari request.
+        $jurusan = $isGuest ? $jurusanGuest : $pengguna->jurusan;
+        $prodi = $isGuest ? $prodiGuest : $pengguna->prodi;
+
+        if (!$isGuest && (!$jurusan || !$prodi)) {
+            throw ValidationException::withMessages([
+                'data_diri' => 'Jurusan dan program studi pada profil wajib dilengkapi sebelum asesmen.',
+            ]);
+        }
+
+        // Token hanya untuk guest, bukan mahasiswa login yang memilih anonim.
+        $token = $isGuest ? Str::random(64) : null;
+
+        $sub = $hasil['subskala'];
         $adaDominan = $hasil['dominan'] !== [];
 
-        // hasil dan semua jawaban tersimpan bersama, atau tidak sama sekali
-        $record = DB::transaction(function () use ($pengguna, $hasil, $sub, $adaDominan, $token, $perButir, $peta) {
+        $record = DB::transaction(function () use (
+            $pengguna,
+            $hasil,
+            $sub,
+            $adaDominan,
+            $token,
+            $perButir,
+            $peta,
+            $anonim,
+            $jurusan,
+            $prodi
+        ) {
             $rec = HasilAssesmen::create([
                 'id_user'          => $pengguna?->getKey(),
+                'anonim'           => $anonim,
+                'jurusan'          => $jurusan,
+                'prodi'            => $prodi,
                 'tanggal'          => now(),
                 'kategori_hasil'   => $hasil['kategori_hasil'],
                 'skor_stress'      => $sub['stres']['skor'],
@@ -90,7 +138,9 @@ class AssesmenService
                 'dominan'          => $adaDominan ? implode(',', $hasil['dominan']) : null,
                 'uuid'             => (string) Str::uuid(),
                 'token_hash'       => $token ? hash('sha256', $token) : null,
-                'token_kadaluarsa' => $token ? now()->addMinutes(config('assesmen.token_menit')) : null,
+                'token_kadaluarsa' => $token
+                    ? now()->addMinutes(config('assesmen.token_menit'))
+                    : null,
             ]);
 
             $baris = [];
@@ -98,25 +148,34 @@ class AssesmenService
                 $baris[] = [
                     'id_sesi'      => $rec->id_sesi,
                     'id_soal'      => $peta[$no],
-                    'jawaban_skor' => $nilai, // nilai mentah 0..3 per butir
+                    'jawaban_skor' => $nilai,
                 ];
             }
+
             DB::table('detail_jawaban')->insert($baris);
 
             return $rec;
         });
 
         $respons = $this->ringkas($record);
-        $respons['rekomendasi']['perlu_login'] = $anonim && $respons['rekomendasi']['konseling'];
-        $respons['soal_penyebab'] = $adaDominan ? $this->soalPenyebab($hasil['dominan']) : [];
 
-        if ($anonim) {
-            $respons['token']             = $token; // dikirim sekali, simpan sementara di aplikasi
-            $respons['token_kedaluwarsa'] = $record->token_kadaluarsa->toIso8601String();
+        // Hanya guest yang perlu login untuk melanjutkan rekomendasi konseling.
+        $respons['rekomendasi']['perlu_login'] =
+            $isGuest && $respons['rekomendasi']['konseling'];
+
+        $respons['soal_penyebab'] = $adaDominan
+            ? $this->soalPenyebab($hasil['dominan'])
+            : [];
+
+        if ($isGuest) {
+            $respons['token'] = $token;
+            $respons['token_kedaluwarsa'] =
+                $record->token_kadaluarsa->toIso8601String();
         }
 
         return $respons;
     }
+
 
     /** Ringkasan hasil dari baris hasil_assesmen (dipakai POST, riwayat, dan detail). */
     public function ringkas(HasilAssesmen $h): array
@@ -139,8 +198,32 @@ class AssesmenService
         $idxHasil = array_search($h->kategori_hasil, $kode, true);
         $dominan  = $h->dominan ? explode(',', $h->dominan) : [];
 
+        $penyebabUtama = null;
+
+        if ($h->kategori_penyebab !== null && $h->kategori_penyebab !== '') {
+            $hasilDecode = json_decode($h->kategori_penyebab, true);
+
+    $kodePenyebab = is_array($hasilDecode)
+        ? $hasilDecode
+        : [$h->kategori_penyebab];
+
+    $kodePenyebab = array_values(array_unique(array_filter(
+        $kodePenyebab,
+        fn ($kode) => is_string($kode) && $kode !== ''
+    )));
+
+    $penyebabUtama = $kodePenyebab === []
+        ? null
+        : array_map(fn ($kode) => [
+            'kode'  => $kode,
+            'label' => config('assesmen.label_penyebab')[$kode]
+                ?? \Illuminate\Support\Str::headline($kode),
+        ], $kodePenyebab);
+        }
+
         return [
             'uuid'    => $h->uuid,
+            'anonim' => (bool) $h->anonim,
             'tanggal' => $h->tanggal ? Carbon::parse($h->tanggal)->toIso8601String() : null,
             'hasil'   => [
                 'kategori_hasil' => $h->kategori_hasil,
@@ -154,7 +237,7 @@ class AssesmenService
             'rekomendasi' => [
                 'konseling' => $idxHasil !== false && $idxHasil >= config('assesmen.ambang_konseling'),
             ],
-            'penyebab_utama' => $h->kategori_penyebab,
+            'penyebab_utama' => $penyebabUtama,
         ];
     }
 
