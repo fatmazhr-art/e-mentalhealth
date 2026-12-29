@@ -7,8 +7,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement('DROP VIEW IF EXISTS view_hasil_assesmen_ringkas');
         DB::statement("
-            CREATE OR REPLACE VIEW view_hasil_assesmen_ringkas AS
+            CREATE VIEW view_hasil_assesmen_ringkas AS
             SELECT
                 ha.id_sesi,
                 p.nama_anonim,
