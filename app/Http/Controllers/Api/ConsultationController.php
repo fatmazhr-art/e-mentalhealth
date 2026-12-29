@@ -29,24 +29,35 @@ class ConsultationController extends Controller
         return $this->success($sesi, 'Berhasil mengambil sesi konsultasi');
     }
 
+
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'id_jadwal'   => ['required', 'integer', 'exists:jadwal_sesi,id_jadwal'],
+            'id_jadwal' => [
+                'required',
+                'integer',
+                'exists:jadwal_sesi,id_jadwal',
+            ],
             'id_konselor' => [
                 'required',
                 'integer',
-                Rule::exists('pengguna', 'id_user')->where('role', 'konselor')
+                Rule::exists('pengguna', 'id_user')
+                    ->where('role', 'konselor'),
             ],
         ], [
-            'id_jadwal.required'   => 'Jadwal wajib dipilih.',
-            'id_jadwal.exists'     => 'Jadwal tidak ditemukan.',
+
+            'id_jadwal.required' => 'Jadwal wajib dipilih.',
+            'id_jadwal.exists'   => 'Jadwal tidak ditemukan.',
             'id_konselor.required' => 'Konselor wajib dipilih.',
-            'id_konselor.exists'   => 'Konselor tidak valid.',
+            'id_konselor.exists'   => 'Konselor tidak ditemukan.',
         ]);
 
         if ($validator->fails()) {
-            return $this->error($validator->errors()->first(), $validator->errors(), 422);
+            return $this->error(
+                $validator->errors()->first(),
+                $validator->errors(),
+                422
+            );
         }
 
         $data = $validator->validated();
@@ -58,10 +69,18 @@ class ConsultationController extends Controller
                 $data['id_konselor']
             );
         } catch (KonsultasiException $e) {
-            return $this->error($e->getMessage(), null, $e->getCode() ?: 422);
+            return $this->error(
+                $e->getMessage(),
+                null,
+                $e->getCode() ?: 422
+            );
         }
 
-        return $this->success($sesi->load('jadwal'), 'Sesi berhasil dipesan', 201);
+        return $this->success(
+            $sesi->load(['jadwal', 'konselor']),
+            'Sesi berhasil dipesan',
+            201
+        );
     }
 
     public function cancel(Request $request, int $id)
